@@ -1,0 +1,8 @@
+model_name_or_path: /root/autodl-tmp/models/Qwen2.5-7B-Instruct
+adapter_name_or_path: /root/autodl-tmp/llm-sci-assistant/saves/qwen25_7b_lora_r16
+template: qwen
+finetuning_type: lora
+export_dir: /root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged
+export_size: 4
+export_device: cpu
+export_legacy_format: false
