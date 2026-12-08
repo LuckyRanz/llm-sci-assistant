@@ -1,0 +1,2068 @@
+/* ==========================================================================
+   SciGraph v3.0 Frontend Application (Zero External Dependencies)
+   Paper Library · PDF/arXiv Import · Comparison Matrix · RAG Q&A ·
+   Related Work & BibTeX · Gap & Idea Miner · Interactive SVG KG & Benchmarks
+   ========================================================================== */
+
+(() => {
+  "use strict";
+
+  const state = {
+    bench: null,
+    status: null,
+    relMap: {},
+    packs: [],
+    papers: [],
+    activePackId: "llm_agent",
+    activePaperId: null,
+    activeView: "library",
+    studioMode: "ideas", // "ideas" | "review"
+    graphMode: "library", // "library" | "scierc" | "single"
+    sciercInited: false,
+    singleInited: false,
+    ideasData: null,
+    ideasKey: "",
+    reviewData: null,
+    reviewKey: "",
+    kgPayload: null,
+    activeRelFilter: "ALL",
+    selectedTripleId: null,
+    selectedNode: null,
+    selectedPathEdgeIds: null,
+    graphLayout: "force",
+    graphLang: "zh",
+    kgNodes: [],
+    kgEdges: [],
+    kgTransform: { x: 0, y: 0, scale: 1 },
+    activeRole: "overview",
+    accMetrics: new Set(["macro_f1", "strict_e2e", "entity_exact"]),
+    servingMetric: "throughput",
+    extractMode: "visual",
+    lastExtractJson: "{}",
+    nextSuggestTarget: "head",
+    pendingFile: null,
+  };
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function svgEl(tag, attrs = {}, text = null) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v !== null && v !== undefined) el.setAttribute(k, String(v));
+    }
+    if (text !== null) el.textContent = text;
+    return el;
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+  }
+
+  function downloadBlob(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function copyText(text, label = "已复制到剪贴板") {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(label);
+    } catch (_) {
+      showToast("复制失败，请手动选中复制");
+    }
+  }
+
+  function relMeta(code) {
+    return (
+      state.relMap[code] || {
+        code,
+        zh: code,
+        zh_full: code,
+        color: "#475569",
+        bg: "#f1f5f9",
+        border: "#cbd5e1",
+      }
+    );
+  }
+
+  function relBadgeHtml(code, mode = "zh") {
+    const m = relMeta(code);
+    let label = m.zh;
+    if (mode === "both") label = `${m.zh} · ${code}`;
+    else if (mode === "en") label = code;
+    return `<span class="rel-badge" title="${esc(m.zh_full || m.zh)} (${esc(code)})" style="color:${m.color};background:${m.bg};border-color:${m.border}"><span class="rel-dot"></span>${esc(label)}</span>`;
+  }
+
+  // Safe lightweight Markdown -> HTML renderer with clickable [1][2] citations
+  function renderSimpleMarkdown(md, clickableCites = true) {
+    const lines = String(md || "").split(/\r?\n/);
+    const out = [];
+    let inList = false;
+
+    const inlineFmt = (raw) => {
+      let s = esc(raw);
+      s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+      s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      if (clickableCites) {
+        s = s.replace(/\[(\d+)\]/g, `<button class="cite-chip" data-cite="$1" type="button">[$1]</button>`);
+      }
+      return s;
+    };
+
+    const closeList = () => {
+      if (inList) {
+        out.push("</ul>");
+        inList = false;
+      }
+    };
+
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t) {
+        closeList();
+        continue;
+      }
+      if (t.startsWith("### ")) {
+        closeList();
+        out.push(`<h3>${inlineFmt(t.slice(4))}</h3>`);
+      } else if (t.startsWith("## ")) {
+        closeList();
+        out.push(`<h2>${inlineFmt(t.slice(3))}</h2>`);
+      } else if (t.startsWith("> ")) {
+        closeList();
+        out.push(`<blockquote>${inlineFmt(t.slice(2))}</blockquote>`);
+      } else if (t.startsWith("- ") || t.startsWith("• ")) {
+        if (!inList) {
+          out.push("<ul>");
+          inList = true;
+        }
+        out.push(`<li>${inlineFmt(t.slice(2))}</li>`);
+      } else {
+        closeList();
+        out.push(`<p>${inlineFmt(t)}</p>`);
+      }
+    }
+    closeList();
+    return out.join("");
+  }
+
+  function highlightSentenceHtml(clean, headSpan, tailSpan) {
+    const text = String(clean || "");
+    const spans = [];
+    if (Array.isArray(headSpan) && headSpan.length === 2 && headSpan[0] >= 0 && headSpan[1] <= text.length && headSpan[0] < headSpan[1]) {
+      spans.push({ start: headSpan[0], end: headSpan[1], cls: "hl-head", role: "起点词 (Head)" });
+    }
+    if (Array.isArray(tailSpan) && tailSpan.length === 2 && tailSpan[0] >= 0 && tailSpan[1] <= text.length && tailSpan[0] < tailSpan[1]) {
+      spans.push({ start: tailSpan[0], end: tailSpan[1], cls: "hl-tail", role: "终点词 (Tail)" });
+    }
+    spans.sort((a, b) => a.start - b.start);
+    if (!spans.length || (spans.length === 2 && spans[0].end > spans[1].start)) return esc(text);
+    let out = "", cur = 0;
+    for (const sp of spans) {
+      out += esc(text.slice(cur, sp.start));
+      out += `<span class="${sp.cls}" title="${sp.role}">${esc(text.slice(sp.start, sp.end))}</span>`;
+      cur = sp.end;
+    }
+    return out + esc(text.slice(cur));
+  }
+
+  function highlightMarkedTextHtml(marked) {
+    const raw = String(marked || "");
+    const re = /\[\[\s*(.*?)\s*\]\]|<<\s*(.*?)\s*>>/g;
+    let out = "", cur = 0, m;
+    while ((m = re.exec(raw)) !== null) {
+      out += esc(raw.slice(cur, m.index));
+      if (m[1] !== undefined) out += `<span class="hl-head">${esc(m[1])}</span>`;
+      else out += `<span class="hl-tail">${esc(m[2])}</span>`;
+      cur = re.lastIndex;
+    }
+    return out + esc(raw.slice(cur));
+  }
+
+  // -------------------- Tooltip --------------------
+  const tooltipEl = $("#chart-tooltip");
+  function showTooltip(evt, html) {
+    tooltipEl.innerHTML = html;
+    tooltipEl.classList.remove("hidden");
+    moveTooltip(evt);
+  }
+  function moveTooltip(evt) {
+    const pad = 14;
+    let x = evt.clientX + pad, y = evt.clientY + pad;
+    const rect = tooltipEl.getBoundingClientRect();
+    if (x + rect.width > window.innerWidth - 10) x = evt.clientX - rect.width - pad;
+    if (y + rect.height > window.innerHeight - 10) y = evt.clientY - rect.height - pad;
+    tooltipEl.style.left = `${Math.max(8, x)}px`;
+    tooltipEl.style.top = `${Math.max(8, y)}px`;
+  }
+  function hideTooltip() {
+    tooltipEl.classList.add("hidden");
+  }
+  function bindDynamicTips(container) {
+    container.querySelectorAll("[data-tip]").forEach((el) => {
+      el.addEventListener("mouseenter", (evt) => showTooltip(evt, esc(el.dataset.tip)));
+      el.addEventListener("mousemove", moveTooltip);
+      el.addEventListener("mouseleave", hideTooltip);
+    });
+  }
+
+  function getSelectedPapers() {
+    const sel = state.papers.filter((p) => p.selected !== false);
+    return sel.length ? sel : state.papers;
+  }
+
+  function selectionKey() {
+    return getSelectedPapers().map((p) => p.id).join("|");
+  }
+
+  // -------------------- Navigation --------------------
+  function switchView(viewName, updateHash = true) {
+    if (!["library", "compare", "studio", "graph", "tech"].includes(viewName)) viewName = "library";
+    state.activeView = viewName;
+    $$(".nav-tab").forEach((btn) => {
+      const active = btn.dataset.view === viewName;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    $$(".view").forEach((sec) => sec.classList.toggle("active", sec.id === `view-${viewName}`));
+    if (updateHash && window.location.hash !== `#${viewName}`) {
+      history.replaceState(null, "", `#${viewName}`);
+    }
+    window.scrollTo({ top: 0, behavior: "instant" });
+
+    if (viewName === "compare") renderCompareMatrix();
+    if (viewName === "studio") onEnterStudio();
+    if (viewName === "graph") onEnterGraph();
+    if (viewName === "tech" && state.bench) renderAllBenchCharts();
+  }
+
+  // -------------------- Status & Engine Config Modal --------------------
+  async function fetchStatus(probe = false) {
+    const resp = await fetch(`/api/status${probe ? "?probe=true" : ""}`);
+    const data = await resp.json();
+    state.status = data;
+    const eng = data.engine;
+    const pill = $("#open-config-btn");
+    pill.classList.remove("tone-green", "tone-blue", "tone-amber");
+    pill.classList.add(`tone-${eng.tone}`);
+    $("#header-status-text").textContent = eng.label;
+
+    const sel = $("#corpus-select");
+    if (sel) {
+      sel.innerHTML = data.corpus.available
+        .map((c) => `<option value="${esc(c.key)}">${esc(c.key === "full" ? `SciERC 全量 (${c.count})` : `精选演示 (${c.count})`)}</option>`)
+        .join("");
+      sel.value = data.corpus.default;
+    }
+
+    $("#footer-runtime").textContent = `${data.server_backend} · ${eng.graph_backend} · 已存 ${data.library_count || 0} 篇论文`;
+    $("#modal-diag").innerHTML =
+      `当前状态：<strong>${esc(eng.label)}</strong><br/>${esc(eng.description)}<br/>` +
+      `底层组件：${esc(data.server_backend)} ｜ ${esc(eng.graph_backend)} ｜ ${esc(eng.bm25_backend)}`;
+  }
+
+  const ENGINE_PRESETS = {
+    auto: { mode: "auto", url: "http://127.0.0.1:8000/v1/chat/completions", model: "/root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged", key: "EMPTY" },
+    demo: { mode: "demo", url: "http://127.0.0.1:8000/v1/chat/completions", model: "Demo Replay", key: "EMPTY" },
+    vllm: { mode: "vllm", url: "http://127.0.0.1:8000/v1/chat/completions", model: "/root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged", key: "EMPTY" },
+    qwen: { mode: "api", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen-plus", key: "" },
+    deepseek: { mode: "api", url: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-chat", key: "" },
+  };
+
+  function openConfigModal() {
+    if (!state.status) return;
+    const eng = state.status.engine;
+    $("#cfg-mode").value = eng.configured_mode || "auto";
+    $("#cfg-url").value = eng.api_url || "";
+    $("#cfg-model").value = eng.model_name || "";
+    $("#cfg-key").value = eng.api_key_masked || "";
+    $("#cfg-test-msg").classList.add("hidden");
+    $("#config-modal").classList.remove("hidden");
+  }
+
+  async function testConnection() {
+    const box = $("#cfg-test-msg");
+    box.className = "test-msg";
+    box.textContent = "正在测试连接...";
+    box.classList.remove("hidden");
+    try {
+      const resp = await fetch("/api/test-connection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: $("#cfg-mode").value,
+          api_url: $("#cfg-url").value,
+          api_key: $("#cfg-key").value,
+          model_name: $("#cfg-model").value,
+        }),
+      });
+      const res = await resp.json();
+      box.className = `test-msg ${res.ok ? "ok" : "bad"}`;
+      box.textContent = res.message || (res.ok ? "连接成功" : "连接失败");
+    } catch (err) {
+      box.className = "test-msg bad";
+      box.textContent = `测试失败：${err.message}`;
+    }
+  }
+
+  async function saveConfig() {
+    const box = $("#cfg-test-msg");
+    const resp = await fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: $("#cfg-mode").value,
+        api_url: $("#cfg-url").value,
+        api_key: $("#cfg-key").value || "EMPTY",
+        model_name: $("#cfg-model").value,
+      }),
+    });
+    const res = await resp.json();
+    if (!res.ok) {
+      box.className = "test-msg bad";
+      box.textContent = res.message || "保存失败";
+      box.classList.remove("hidden");
+      return;
+    }
+    state.ideasKey = "";
+    state.reviewKey = "";
+    await fetchStatus(true);
+    $("#config-modal").classList.add("hidden");
+    showToast("运行模式已更新");
+  }
+
+  // ==================== VIEW 1: PAPER LIBRARY ====================
+  async function loadPapers() {
+    const resp = await fetch("/api/papers");
+    const data = await resp.json();
+    state.packs = data.packs || [];
+    state.papers = data.papers || [];
+    detectActivePack();
+    if (!state.activePaperId || !state.papers.some((p) => p.id === state.activePaperId)) {
+      state.activePaperId = state.papers[0]?.id || null;
+    }
+    renderPackChips();
+    renderLibraryList();
+    renderReadingCard();
+  }
+
+  function detectActivePack() {
+    const packsPresent = new Set(state.papers.map((p) => p.pack));
+    if (packsPresent.size === 1) {
+      state.activePackId = Array.from(packsPresent)[0];
+    } else {
+      state.activePackId = "";
+    }
+  }
+
+  function renderPackChips() {
+    const wrap = $("#pack-chips");
+    wrap.innerHTML = state.packs
+      .map(
+        (pk) => `
+      <button class="chip ${state.activePackId === pk.id ? "active" : ""}" data-pack="${esc(pk.id)}" title="${esc(pk.desc)}" type="button">
+        <span>${esc(pk.short)}</span>
+      </button>`
+      )
+      .join("");
+    wrap.onclick = async (e) => {
+      const btn = e.target.closest(".chip");
+      if (!btn) return;
+      const pid = btn.dataset.pack;
+      const resp = await fetch("/api/papers/load-pack", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pack_id: pid, replace: true }),
+      });
+      const res = await resp.json();
+      if (res.ok) {
+        state.papers = res.papers || [];
+        state.activePackId = pid;
+        state.activePaperId = state.papers[0]?.id || null;
+        state.ideasKey = "";
+        state.reviewKey = "";
+        renderPackChips();
+        renderLibraryList();
+        renderReadingCard();
+        $("#qa-result-grid").classList.add("hidden");
+        showToast(`已载入主题论文包（共 ${res.count} 篇）`);
+      }
+    };
+  }
+
+  function renderLibraryList() {
+    const q = ($("#lib-filter-input").value || "").trim().toLowerCase();
+    const selCount = state.papers.filter((p) => p.selected !== false).length;
+    $("#lib-selected-stat").textContent = `已勾选 ${selCount} / ${state.papers.length} 篇`;
+
+    const filtered = state.papers.filter((p) => {
+      if (!q) return true;
+      const blob = `${p.title} ${p.title_zh || ""} ${p.authors || ""} ${(p.tags || []).join(" ")} ${p.venue || ""}`.toLowerCase();
+      return blob.includes(q);
+    });
+
+    const box = $("#lib-list");
+    if (!filtered.length) {
+      box.innerHTML = `<div class="muted-text" style="padding:24px;text-align:center;">暂无匹配论文，可点击上方导入 PDF / 搜索 arXiv。</div>`;
+      return;
+    }
+
+    box.innerHTML = filtered
+      .map((p) => {
+        const checked = p.selected !== false ? "checked" : "";
+        const active = p.id === state.activePaperId ? "active" : "";
+        const tags = (p.tags || []).slice(0, 3).map((t) => `<span class="mini-tag">${esc(t)}</span>`).join("");
+        return `
+        <div class="paper-item ${active}" data-pid="${esc(p.id)}">
+          <input type="checkbox" ${checked} data-chk="${esc(p.id)}" title="勾选后参与对比、问答、综述与创新点挖掘" />
+          <div class="paper-item-body">
+            <div class="paper-item-meta">
+              <span class="mono">${esc(p.year || "")} · ${esc(p.venue || "")}</span>
+              <button class="paper-del-btn" data-del="${esc(p.id)}" type="button" title="从论文库移除">✕</button>
+            </div>
+            <div class="paper-item-title">${esc(p.title_zh || p.title)}</div>
+            <div class="paper-item-en">${esc(p.title)}</div>
+            <div class="paper-item-tags">${tags}</div>
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    box.onclick = async (e) => {
+      const delBtn = e.target.closest("[data-del]");
+      if (delBtn) {
+        e.stopPropagation();
+        const pid = delBtn.dataset.del;
+        const resp = await fetch("/api/papers/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paper_id: pid }),
+        });
+        const res = await resp.json();
+        state.papers = res.papers || [];
+        if (state.activePaperId === pid) state.activePaperId = state.papers[0]?.id || null;
+        state.ideasKey = "";
+        state.reviewKey = "";
+        detectActivePack();
+        renderPackChips();
+        renderLibraryList();
+        renderReadingCard();
+        showToast("已移除该论文");
+        return;
+      }
+      const chk = e.target.closest("input[data-chk]");
+      if (chk) {
+        e.stopPropagation();
+        const pid = chk.dataset.chk;
+        const p = state.papers.find((x) => x.id === pid);
+        if (p) p.selected = chk.checked;
+        await fetch("/api/papers/select", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paper_id: pid, selected: chk.checked }),
+        });
+        state.ideasKey = "";
+        state.reviewKey = "";
+        renderLibraryList();
+        return;
+      }
+      const item = e.target.closest(".paper-item");
+      if (item) {
+        state.activePaperId = item.dataset.pid;
+        renderLibraryList();
+        renderReadingCard();
+      }
+    };
+  }
+
+  function renderReadingCard() {
+    const detail = $("#lib-detail");
+    const p = state.papers.find((x) => x.id === state.activePaperId);
+    if (!p) {
+      detail.innerHTML = `<div class="empty-state">当前论文库为空，点击上方「上传 PDF / TXT」「搜 arXiv 真论文」或一键载入主题论文包。</div>`;
+      return;
+    }
+
+    const modulesHtml = (p.modules || []).map((m) => `<span class="mod-pill">${esc(m)}</span>`).join("");
+    const strHtml = (p.strengths || []).map((s) => `<li>${esc(s)}</li>`).join("") || "<li>见方法概述</li>";
+    const limHtml = (p.limitations || []).map((s) => `<li>${esc(s)}</li>`).join("") || "<li>暂无显式记录</li>";
+    const triplesHtml = (p.triples || [])
+      .map(
+        (tr) => `
+      <span class="rc-triple-chip">
+        <strong style="color:#1e40af;">${esc(tr.head)}</strong>
+        ${relBadgeHtml(tr.relation, "zh")}
+        <strong style="color:#047857;">${esc(tr.tail)}</strong>
+      </span>`
+      )
+      .join("");
+
+    detail.innerHTML = `
+      <div class="rc-top-row">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="rc-venue">${esc(p.year || "")} · ${esc(p.venue || "论文")}</span>
+          ${p.arxiv_id ? `<span class="proto-pill">arXiv:${esc(p.arxiv_id)}</span>` : ""}
+          ${p.has_full_text ? `<span class="verified-chip">已索引全文 (${Math.round((p.full_text_chars || 0) / 100) / 10}k 字符)</span>` : ""}
+        </div>
+        <div style="display:flex;gap:6px;">
+          ${p.url ? `<a class="icon-btn" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">查看原文 ↗</a>` : ""}
+          <button class="icon-btn" id="rc-copy-bib" type="button">复制 BibTeX</button>
+        </div>
+      </div>
+
+      <h2 class="rc-title-zh">${esc(p.title_zh || p.title)}</h2>
+      <div class="rc-title-en">${esc(p.title)}</div>
+      <div class="rc-authors">作者：${esc(p.authors || "Unknown")}</div>
+
+      <div class="rc-tldr"><strong>一句话看懂：</strong>${esc(p.zh_summary || "")}</div>
+
+      <div class="rc-grid-2">
+        <div class="rc-box">
+          <div class="rc-box-label">要解决的核心痛点</div>
+          <p>${esc(p.problem || "")}</p>
+        </div>
+        <div class="rc-box">
+          <div class="rc-box-label">核心方法与思路</div>
+          <p>${esc(p.method || "")}</p>
+        </div>
+        <div class="rc-box">
+          <div class="rc-box-label">数据集 / 实验场景</div>
+          <p>${esc(p.datasets || "")}</p>
+        </div>
+        <div class="rc-box">
+          <div class="rc-box-label">关键实测结果</div>
+          <p>${esc(p.metrics || "")}</p>
+        </div>
+      </div>
+
+      ${modulesHtml ? `<div class="rc-modules-row"><span class="mono-label">可复用核心模块：</span>${modulesHtml}</div>` : ""}
+
+      <div class="rc-grid-2">
+        <div class="rc-box good">
+          <div class="rc-box-label"><span>✓ 主要亮点 / 优势</span></div>
+          <ul>${strHtml}</ul>
+        </div>
+        <div class="rc-box warn">
+          <div class="rc-box-label"><span>! 局限与不足</span><span style="font-size:10.5px;font-weight:500;">创新点突破口</span></div>
+          <ul>${limHtml}</ul>
+        </div>
+      </div>
+
+      ${triplesHtml ? `<div style="margin-bottom:14px;"><div class="mono-label">提取出的核心概念关系（可在「关系图谱」中跨篇联动）</div><div class="rc-triples">${triplesHtml}</div></div>` : ""}
+
+      <details class="raw-json-details" style="margin-bottom:8px;">
+        <summary><span class="mono-label">展开原始英文摘要 (Abstract)</span></summary>
+        <p style="margin:6px 0 0;font-size:12.6px;line-height:1.7;color:#3f3f46;">${esc(p.abstract || "")}</p>
+      </details>
+
+      <details class="raw-json-details">
+        <summary><span class="mono-label">展开 BibTeX 引用代码</span></summary>
+        <pre class="code-box mono" style="margin-top:6px;font-size:11.5px;">${esc(p.bibtex || "")}</pre>
+      </details>`;
+
+    $("#rc-copy-bib").addEventListener("click", () => copyText(p.bibtex || "", "已复制该篇 BibTeX"));
+  }
+
+  // -------------------- Import Modal (PDF / arXiv / Paste) --------------------
+  function openImportModal(tabName = "upload") {
+    $("#import-modal").classList.remove("hidden");
+    switchImportTab(tabName);
+    ["up-msg", "arxiv-msg", "paste-msg"].forEach((id) => $(`#${id}`).classList.add("hidden"));
+  }
+
+  function switchImportTab(name) {
+    $$("#import-tabs .subtab").forEach((b) => b.classList.toggle("active", b.dataset.itab === name));
+    $$(".imp-pane").forEach((p) => p.classList.toggle("active", p.id === `imp-${name}`));
+  }
+
+  function setPendingFile(file) {
+    if (!file) return;
+    state.pendingFile = file;
+    $("#selected-file-name").textContent = `已选：${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+  }
+
+  async function submitUpload() {
+    const msg = $("#up-msg");
+    if (!state.pendingFile) {
+      msg.className = "test-msg bad";
+      msg.textContent = "请先选择一个 .pdf、.txt 或 .md 文件。";
+      msg.classList.remove("hidden");
+      return;
+    }
+    const btn = $("#btn-submit-upload");
+    btn.disabled = true;
+    btn.textContent = "解析中...";
+    msg.classList.add("hidden");
+
+    try {
+      const b64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("文件读取失败"));
+        reader.readAsDataURL(state.pendingFile);
+      });
+      const resp = await fetch("/api/papers/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filename: state.pendingFile.name,
+          content_base64: b64,
+          title: $("#up-title").value.trim(),
+          authors: $("#up-authors").value.trim(),
+          year: Number($("#up-year").value) || 2026,
+        }),
+      });
+      const res = await resp.json();
+      if (!res.ok) {
+        msg.className = "test-msg bad";
+        msg.textContent = res.error || "解析失败";
+        msg.classList.remove("hidden");
+        return;
+      }
+      state.activePaperId = res.paper.id;
+      state.pendingFile = null;
+      $("#selected-file-name").textContent = "";
+      $("#up-title").value = "";
+      state.ideasKey = "";
+      state.reviewKey = "";
+      await loadPapers();
+      await fetchStatus(false);
+      $("#import-modal").classList.add("hidden");
+      showToast(res.warning ? `已导入（${res.parser}），提示：安装 pypdf 可更精准` : `成功导入论文：${res.paper.title_zh}`);
+    } catch (err) {
+      msg.className = "test-msg bad";
+      msg.textContent = `上传异常：${err.message}`;
+      msg.classList.remove("hidden");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "解析并加入论文库";
+    }
+  }
+
+  async function runArxivSearch(qOverride = null) {
+    const input = $("#arxiv-query-input");
+    if (qOverride !== null) input.value = qOverride;
+    const q = input.value.trim();
+    const msg = $("#arxiv-msg");
+    const box = $("#arxiv-results");
+    if (!q) return;
+
+    const btn = $("#btn-search-arxiv");
+    btn.disabled = true;
+    btn.textContent = "搜索中...";
+    msg.classList.add("hidden");
+    box.innerHTML = `<div class="muted-text" style="padding:20px;text-align:center;">正在检索 arXiv 实时论文库...</div>`;
+
+    try {
+      const resp = await fetch("/api/arxiv/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q, max_results: 6 }),
+      });
+      const res = await resp.json();
+      if (!res.ok) {
+        msg.className = "test-msg bad";
+        msg.textContent = res.error || "检索失败";
+        msg.classList.remove("hidden");
+        box.innerHTML = "";
+        return;
+      }
+      if (!res.results.length) {
+        box.innerHTML = `<div class="muted-text" style="padding:20px;text-align:center;">未找到相关论文，请换个英文关键词试试。</div>`;
+        return;
+      }
+      box.innerHTML = res.results
+        .map(
+          (r, i) => `
+        <div class="arxiv-card">
+          <div class="arxiv-card-top">
+            <div class="arxiv-title">${esc(r.title)}</div>
+            <button class="btn btn-sm btn-primary" data-imp-arxiv="${i}" type="button">一键入库</button>
+          </div>
+          <div class="arxiv-meta mono">${esc(r.published)} · arXiv:${esc(r.arxiv_id)} · ${esc(r.authors.slice(0, 90))}${r.authors.length > 90 ? "…" : ""}</div>
+          <div class="arxiv-abs">${esc(r.abstract)}</div>
+        </div>`
+        )
+        .join("");
+
+      box.onclick = async (e) => {
+        const b = e.target.closest("[data-imp-arxiv]");
+        if (!b || b.disabled) return;
+        const item = res.results[Number(b.dataset.impArxiv)];
+        b.disabled = true;
+        b.textContent = "解析中...";
+        try {
+          const addResp = await fetch("/api/papers/add", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...item, source_type: "arxiv" }),
+          });
+          const addRes = await addResp.json();
+          if (addRes.ok) {
+            b.textContent = "✓ 已入库";
+            state.activePaperId = addRes.paper.id;
+            state.ideasKey = "";
+            state.reviewKey = "";
+            await loadPapers();
+            await fetchStatus(false);
+            showToast(`已导入 arXiv:${item.arxiv_id}`);
+          } else {
+            b.disabled = false;
+            b.textContent = "重试";
+          }
+        } catch (_) {
+          b.disabled = false;
+          b.textContent = "重试";
+        }
+      };
+    } catch (err) {
+      msg.className = "test-msg bad";
+      msg.textContent = `请求异常：${err.message}`;
+      msg.classList.remove("hidden");
+      box.innerHTML = "";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "搜索 arXiv";
+    }
+  }
+
+  async function submitPaste() {
+    const title = $("#paste-title").value.trim();
+    const abstract = $("#paste-abstract").value.trim();
+    const msg = $("#paste-msg");
+    if (!title && abstract.length < 20) {
+      msg.className = "test-msg bad";
+      msg.textContent = "请填写论文标题并粘贴摘要内容。";
+      msg.classList.remove("hidden");
+      return;
+    }
+    const venueRaw = $("#paste-venue").value.trim();
+    const ym = venueRaw.match(/(19|20)\d{2}/);
+    const year = ym ? Number(ym[0]) : 2026;
+    const btn = $("#btn-submit-paste");
+    btn.disabled = true;
+    btn.textContent = "生成速读卡...";
+    try {
+      const resp = await fetch("/api/papers/add", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          abstract,
+          authors: $("#paste-authors").value.trim(),
+          venue: venueRaw || "用户粘贴",
+          year,
+          source_type: "paste",
+        }),
+      });
+      const res = await resp.json();
+      if (!res.ok) {
+        msg.className = "test-msg bad";
+        msg.textContent = res.error || "导入失败";
+        msg.classList.remove("hidden");
+        return;
+      }
+      state.activePaperId = res.paper.id;
+      $("#paste-title").value = "";
+      $("#paste-abstract").value = "";
+      state.ideasKey = "";
+      state.reviewKey = "";
+      await loadPapers();
+      await fetchStatus(false);
+      $("#import-modal").classList.add("hidden");
+      showToast(`已生成速读卡（${res.engine_used}）`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "生成速读卡并入库";
+    }
+  }
+
+  // ==================== VIEW 2: COMPARISON MATRIX & RAG Q&A ====================
+  function renderCompareMatrix() {
+    const papers = getSelectedPapers();
+    $("#cmp-sel-badge").textContent = `当前参与：${papers.length} 篇论文`;
+    const tbody = $("#cmp-tbody");
+    if (!papers.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="muted-text" style="text-align:center;padding:24px;">暂无论文，请先在「论文库」导入或载入论文包。</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = papers
+      .map((p, i) => {
+        const mods = (p.modules || []).slice(0, 3).map((m) => `<span class="mini-tag">${esc(m)}</span>`).join(" ");
+        const lim = (p.limitations || []).slice(0, 2).map((l) => `• ${esc(l)}`).join("<br/>");
+        return `
+        <tr>
+          <td class="mono" style="font-weight:700;color:#1e40af;">[${i + 1}]</td>
+          <td>
+            <div style="font-weight:700;color:#18181b;">${esc(p.title_zh || p.title)}</div>
+            <div class="mono muted-text" style="font-size:11px;margin-top:2px;">${esc(p.year || "")} · ${esc(p.venue || "")}</div>
+          </td>
+          <td>${esc(p.problem || "")}</td>
+          <td>
+            <div>${esc(p.method || "")}</div>
+            <div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:3px;">${mods}</div>
+          </td>
+          <td>
+            <div style="font-size:11.5px;color:#6b6e76;margin-bottom:3px;"><strong>数据：</strong>${esc(p.datasets || "")}</div>
+            <div>${esc(p.metrics || "")}</div>
+          </td>
+          <td class="cmp-lim-cell">${lim || "—"}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  function exportCompareMarkdown() {
+    const papers = getSelectedPapers();
+    const clean = (s) => String(s || "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+    const lines = [
+      "# 多篇论文横向对比表",
+      "",
+      "| 编号 | 论文 | 年份/出处 | 要解决的痛点 | 核心方法 | 数据集与关键指标 | 主要局限 |",
+      "| :---: | :--- | :--- | :--- | :--- | :--- | :--- |",
+      ...papers.map((p, i) => `| [${i + 1}] | ${clean(p.title_zh || p.title)} | ${clean(p.year)} ${clean(p.venue)} | ${clean(p.problem)} | ${clean(p.method)} | ${clean(p.metrics)} | ${clean((p.limitations || []).join("；"))} |`),
+    ];
+    downloadBlob(lines.join("\n"), "papers-comparison.md", "text/markdown;charset=utf-8");
+    showToast("已导出 Markdown 对比表");
+  }
+
+  function exportCompareCsv() {
+    const papers = getSelectedPapers();
+    const cell = (s) => `"${String(s || "").replace(/"/g, '""')}"`;
+    const rows = [
+      ["编号", "中文标题", "英文标题", "年份", "期刊/会议", "痛点", "核心方法", "数据集", "关键指标", "主要局限"].map(cell).join(","),
+      ...papers.map((p, i) => [
+        `[${i + 1}]`, p.title_zh || p.title, p.title, p.year || "", p.venue || "",
+        p.problem || "", p.method || "", p.datasets || "", p.metrics || "", (p.limitations || []).join("；"),
+      ].map(cell).join(",")),
+    ];
+    downloadBlob("\uFEFF" + rows.join("\n"), "papers-comparison.csv", "text/csv;charset=utf-8");
+    showToast("已导出 Excel 兼容 CSV");
+  }
+
+  async function runQA(qOverride = null) {
+    const input = $("#qa-input");
+    if (qOverride !== null) input.value = qOverride;
+    const question = input.value.trim();
+    if (!question) return;
+
+    const btn = $("#btn-run-qa");
+    btn.disabled = true;
+    btn.textContent = "查证中...";
+    try {
+      const resp = await fetch("/api/qa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question,
+          paper_ids: getSelectedPapers().map((p) => p.id),
+        }),
+      });
+      const res = await resp.json();
+      if (!res.ok) {
+        showToast(res.error || "问答失败");
+        return;
+      }
+      $("#qa-result-grid").classList.remove("hidden");
+      $("#qa-meta").textContent = `${res.engine_used} · ${res.ms} ms`;
+      const badge = $("#qa-cite-badge");
+      badge.classList.remove("hidden");
+      badge.className = `verdict-badge ${res.citation_check.passed ? "ok" : "bad"}`;
+      badge.textContent = res.citation_check.passed
+        ? `✓ ${res.citation_check.valid_citations.length} 篇引用核验通过`
+        : "⚠ 请核对引用";
+      badge.title = res.citation_check.note;
+
+      const ansBody = $("#qa-answer-body");
+      ansBody.innerHTML = renderSimpleMarkdown(res.answer_md, true);
+      ansBody.onclick = (e) => {
+        const chip = e.target.closest(".cite-chip");
+        if (!chip) return;
+        const cNum = chip.dataset.cite;
+        $$(".ev-card").forEach((c) => c.classList.remove("highlight"));
+        const target = $(`.ev-card[data-cite="${cNum}"]`);
+        if (target) {
+          target.classList.add("highlight");
+          target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      };
+
+      $("#qa-evidence-list").innerHTML = (res.evidence || [])
+        .map(
+          (ev) => `
+        <div class="ev-card" data-cite="${ev.cite}">
+          <div class="ev-head">
+            <span><strong style="color:#1e40af;">[${ev.cite}]</strong> ${esc(ev.section)} · ${esc(ev.year)}</span>
+            <span class="mono">相关度 ${Math.round(ev.relevance_pct)}%</span>
+          </div>
+          <div style="font-weight:600;color:#18181b;font-size:11.6px;margin-bottom:3px;">${esc(ev.title_zh)}</div>
+          <div style="color:#52525b;">${esc(ev.text)}</div>
+        </div>`
+        )
+        .join("");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "提问并查证";
+    }
+  }
+
+  // ==================== VIEW 3: IDEAS & RELATED WORK STUDIO ====================
+  function switchStudioMode(mode) {
+    state.studioMode = mode;
+    $$("#studio-switcher .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.studio === mode));
+    $$(".studio-pane").forEach((p) => p.classList.toggle("active", p.id === `studio-${mode}`));
+    onEnterStudio();
+  }
+
+  function onEnterStudio() {
+    const key = selectionKey();
+    const cnt = getSelectedPapers().length;
+    $("#idea-sel-note").textContent = `当前基于已勾选的 ${cnt} 篇论文分析（可回「论文库」切换论文包或增减篇目）。`;
+    if (state.studioMode === "ideas" && state.ideasKey !== key) {
+      runIdeaMining();
+    } else if (state.studioMode === "review" && state.reviewKey !== key) {
+      runRelatedWork();
+    }
+  }
+
+  function dotsBar(n) {
+    const v = Math.max(1, Math.min(5, Number(n) || 3));
+    return "●".repeat(v) + "○".repeat(5 - v);
+  }
+
+  async function runIdeaMining() {
+    const btn = $("#btn-mine-ideas");
+    btn.disabled = true;
+    btn.textContent = "挖掘中...";
+    try {
+      const resp = await fetch("/api/ideas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paper_ids: getSelectedPapers().map((p) => p.id),
+          user_focus: $("#idea-focus-input").value.trim(),
+        }),
+      });
+      const res = await resp.json();
+      if (!res.ok) {
+        showToast(res.error || "分析失败");
+        return;
+      }
+      state.ideasData = res;
+      state.ideasKey = selectionKey();
+      $("#idea-engine-tag").textContent = `${res.engine_used} · ${res.ms} ms`;
+
+      // Timeline
+      $("#idea-timeline").innerHTML = (res.timeline || [])
+        .map(
+          (t) => `
+        <div class="tl-card">
+          <div class="tl-year"><span>${esc(t.year)}</span><span class="cite-chip">[${t.cite}]</span></div>
+          <div class="tl-title">${esc(t.title_zh)}</div>
+          <div class="tl-good"><strong>✓ 突破：</strong>${esc(t.breakthrough)}</div>
+          <div class="tl-gap"><strong>! 遗留：</strong>${esc(t.remaining_issue)}</div>
+        </div>`
+        )
+        .join("");
+
+      // Gaps
+      $("#idea-gaps").innerHTML = (res.gaps || [])
+        .map((g, i) => {
+          const isHigh = String(g.severity || "").includes("高");
+          const evs = (g.evidence || [])
+            .map((e) => `<div><span class="cite-chip">[${e.cite}]</span> ${esc(e.quote)}</div>`)
+            .join("");
+          return `
+          <div class="gap-card">
+            <div class="gap-top">
+              <span class="gap-title">空白 ${i + 1} · ${esc(g.title)}</span>
+              <span class="sev-pill ${isHigh ? "" : "med"}">${esc(g.severity || "中")}优先级</span>
+            </div>
+            <div class="gap-desc">${esc(g.description)}</div>
+            <div class="gap-ev">${evs}</div>
+          </div>`;
+        })
+        .join("");
+
+      // Innovation Ideas
+      $("#idea-cards").innerHTML = (res.ideas || [])
+        .map((id, i) => {
+          const sc = id.scores || {};
+          const cites = (id.inspired_by || []).map((c) => `<span class="cite-chip">[${c}]</span>`).join("");
+          return `
+          <div class="idea-card">
+            <div class="idea-head">
+              <div style="flex:1;min-width:260px;">
+                <span class="idea-num">PROPOSAL 0${i + 1} · 启发自 ${cites || "当前论文库"}</span>
+                <h4 class="idea-title">${esc(id.title)}</h4>
+                <p class="idea-tagline">${esc(id.tagline || "")}</p>
+              </div>
+              <div class="idea-scores">
+                <div class="score-col"><div>新颖度</div><div class="score-dots">${dotsBar(sc.novelty)}</div></div>
+                <div class="score-col"><div>可行性</div><div class="score-dots">${dotsBar(sc.feasibility)}</div></div>
+                <div class="score-col"><div>单卡友好</div><div class="score-dots">${dotsBar(sc.compute_friendly)}</div></div>
+              </div>
+            </div>
+            <div class="idea-grid">
+              <div class="rc-box">
+                <div class="rc-box-label">核心假设（为什么预期有效？）</div>
+                <p>${esc(id.hypothesis || "")}</p>
+              </div>
+              <div class="rc-box">
+                <div class="rc-box-label">具体技术路线</div>
+                <p>${esc(id.method_sketch || "")}</p>
+              </div>
+            </div>
+            <div class="idea-exp-grid">
+              <div><strong>建议对比基线 (Baselines)：</strong><br/>${(id.baselines || []).map((x) => `• ${esc(x)}`).join("<br/>")}</div>
+              <div><strong>消融实验清单 (Ablations)：</strong><br/>${(id.ablations || []).map((x) => `• ${esc(x)}`).join("<br/>")}</div>
+              <div><strong>推荐评测指标：</strong><br/>${esc(id.metrics || "")}</div>
+            </div>
+            ${id.risk ? `<div class="idea-risk"><strong>⚠ 潜在风险与规避：</strong>${esc(id.risk)}</div>` : ""}
+          </div>`;
+        })
+        .join("");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "挖掘空白与创新点";
+    }
+  }
+
+  function exportIdeasMarkdown() {
+    const d = state.ideasData;
+    if (!d) return;
+    const lines = [
+      "# 开题研究空白与创新点提案",
+      "",
+      `> 生成方式：${d.engine_used} ｜ 关注方向：${d.user_focus || "通用"}`,
+      "",
+      "## 一、共性研究空白 (Research Gaps)",
+      ...(d.gaps || []).map((g, i) => `### ${i + 1}. ${g.title}（${g.severity}优先级）\n${g.description}\n`),
+      "## 二、备选创新点与实验设计",
+      ...(d.ideas || []).map((id, i) =>
+        [
+          `### 方案 ${i + 1}：${id.title}`,
+          `- **核心卖点**：${id.tagline}`,
+          `- **科学假设**：${id.hypothesis}`,
+          `- **技术路线**：${id.method_sketch}`,
+          `- **对比基线**：${(id.baselines || []).join(" / ")}`,
+          `- **消融实验**：${(id.ablations || []).join(" / ")}`,
+          `- **评测指标**：${id.metrics}`,
+          `- **风险提示**：${id.risk || ""}`,
+          "",
+        ].join("\n")
+      ),
+      "## 三、参考论文",
+      ...(d.references || []).map((r) => `- **[${r.cite}]** ${r.title} (${r.year}, ${r.venue})`),
+    ];
+    downloadBlob(lines.join("\n"), "research-idea-proposal.md", "text/markdown;charset=utf-8");
+    showToast("已导出开题提案 Markdown");
+  }
+
+  async function runRelatedWork() {
+    const btn = $("#btn-gen-review");
+    btn.disabled = true;
+    btn.textContent = "撰写中...";
+    try {
+      const resp = await fetch("/api/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paper_ids: getSelectedPapers().map((p) => p.id),
+          language: $("#rev-lang").value,
+          style: $("#rev-style").value,
+          topic_hint: $("#rev-topic").value.trim(),
+        }),
+      });
+      const res = await resp.json();
+      if (!res.ok) {
+        showToast(res.error || "生成失败");
+        return;
+      }
+      state.reviewData = res;
+      state.reviewKey = selectionKey();
+      $("#rev-meta").textContent = `${res.engine_used} · ${res.ms} ms · 共引用 ${res.references.length} 篇`;
+      $("#rev-draft-body").innerHTML = renderSimpleMarkdown(res.draft_md, false);
+      $("#rev-bib-box").textContent = res.bibtex || "";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "生成综述 & BibTeX";
+    }
+  }
+
+  // ==================== VIEW 4: KNOWLEDGE GRAPH & LANGGRAPH EXPERT TOOL ====================
+  function switchGraphMode(mode) {
+    state.graphMode = mode;
+    $$("#graph-mode-switcher .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.gmode === mode));
+    $("#scierc-controls").classList.toggle("hidden", mode !== "scierc");
+    $("#kg-workspace-pane").classList.toggle("hidden", mode === "single");
+    $("#single-extract-pane").classList.toggle("hidden", mode !== "single");
+    onEnterGraph();
+  }
+
+  async function onEnterGraph() {
+    if (state.graphMode === "library") {
+      $("#kg-panel-title").textContent = "当前论文库跨篇概念关系图谱";
+      const resp = await fetch("/api/papers/graph", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paper_ids: getSelectedPapers().map((p) => p.id) }),
+      });
+      const data = await resp.json();
+      state.kgPayload = data;
+      state.activeRelFilter = "ALL";
+      state.selectedTripleId = null;
+      state.selectedNode = null;
+      state.selectedPathEdgeIds = null;
+      renderKgInspector(data);
+      buildAndRenderGraph();
+    } else if (state.graphMode === "scierc") {
+      $("#kg-panel-title").textContent = "ACL SciERC 专家模型抽取图谱（LangGraph 驱动）";
+      if (!state.sciercInited) {
+        state.sciercInited = true;
+        runSciErcAgent();
+      } else if (state.kgPayload?.source_mode !== "scierc") {
+        runSciErcAgent();
+      }
+    } else if (state.graphMode === "single" && !state.singleInited) {
+      state.singleInited = true;
+      renderSuggestChips();
+      updateLivePreview();
+      runExtract(false);
+    }
+  }
+
+  async function runSciErcAgent() {
+    const btn = $("#btn-run-agent");
+    btn.disabled = true;
+    btn.textContent = "运行中...";
+    ["retrieve", "extract", "verify", "report"].forEach((id) => {
+      const el = $(`#pipe-${id}`);
+      el.classList.remove("done", "retried");
+      el.classList.add("running");
+      $(`#ms-${id}`).textContent = "...";
+    });
+    try {
+      const resp = await fetch("/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: $("#query-input").value.trim(),
+          top_k: Number($("#topk-select").value || 5),
+          corpus_key: $("#corpus-select").value || undefined,
+          simulate_retry: $("#sim-retry-toggle").checked,
+        }),
+      });
+      const data = await resp.json();
+      data.source_mode = "scierc";
+      state.kgPayload = data;
+      state.activeRelFilter = "ALL";
+      state.selectedTripleId = null;
+      state.selectedNode = null;
+      state.selectedPathEdgeIds = null;
+
+      const t = data.node_timings || {};
+      const byNode = {};
+      (data.trajectory || []).forEach((s) => (byNode[s.node] = s));
+      ["retrieve", "extract", "verify", "report"].forEach((id) => {
+        const el = $(`#pipe-${id}`);
+        el.classList.remove("running", "done", "retried");
+        el.classList.add(data.retry_triggered && (id === "extract" || id === "verify") ? "retried" : "done");
+        $(`#ms-${id}`).textContent = t[id] !== undefined ? `${t[id]} ms` : "--";
+        $(`#desc-${id}`).textContent = byNode[id]?.detail || "完成";
+      });
+      const arc = $("#retry-arc-badge");
+      arc.classList.toggle("triggered", Boolean(data.retry_triggered));
+      $("#retry-arc-text").textContent = data.retry_triggered
+        ? `已触发自动改错 · 拦下并修复 ${data.summary.recovered_count} 条出错句子`
+        : "自动返工机制：首检全过，无需返工";
+
+      renderKgInspector(data);
+      buildAndRenderGraph();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "运行 LangGraph 自检";
+    }
+  }
+
+  function renderKgInspector(data) {
+    const triples = data.triples || [];
+    const docs = data.docs || [];
+    const traj = data.trajectory || [];
+
+    $("#cnt-triples").textContent = String(triples.length);
+    $("#cnt-docs").textContent = String(docs.length);
+    $("#cnt-audit").textContent = String(traj.length || docs.length);
+    $("#synthesis-box").textContent = data.summary?.synthesis_zh || "";
+
+    const callout = $("#retry-callout");
+    if (data.retry_triggered && data.retry_history?.length) {
+      callout.classList.remove("hidden");
+      callout.innerHTML = `<span><strong>自动改错已生效：</strong>拦下并修复 ${data.retry_history.length} 条异常。</span><button class="icon-btn" id="jump-audit-btn" type="button">看 Diff →</button>`;
+      $("#jump-audit-btn").onclick = () => switchKgSubtab("audit");
+    } else {
+      callout.classList.add("hidden");
+    }
+
+    // Multi-hop paths (if present)
+    const mh = $("#multihop-box");
+    const paths = data.summary?.multi_hop_paths || [];
+    if (paths.length) {
+      mh.innerHTML = `<div class="multihop-card"><div class="multihop-head"><span>发现 ${paths.length} 条多步关联链</span><span style="font-size:10.5px;">点击高亮</span></div>${paths
+        .map((p, pi) => {
+          const segs = p.nodes.map((n, i) => (i < p.edges.length ? `<span class="hop-node">${esc(n)}</span><span class="hop-rel" style="color:${p.edges[i].color}">─${esc(p.edges[i].relation_zh)}→</span>` : `<span class="hop-node">${esc(n)}</span>`)).join("");
+          return `<div class="hop-chain" data-pi="${pi}">${segs}</div>`;
+        })
+        .join("")}</div>`;
+      mh.onclick = (e) => {
+        const row = e.target.closest(".hop-chain");
+        if (!row) return;
+        const ids = paths[Number(row.dataset.pi)].edges.map((x) => x.id);
+        state.selectedPathEdgeIds = state.selectedPathEdgeIds?.join(",") === ids.join(",") ? null : ids;
+        state.selectedTripleId = null;
+        state.selectedNode = null;
+        applyGraphHighlight();
+      };
+    } else {
+      mh.innerHTML = "";
+    }
+
+    renderRelFilterBar(triples);
+    renderTripleCards();
+
+    $("#docs-list").innerHTML = docs
+      .map(
+        (d) => `
+      <div class="doc-card" id="kg-doc-${d.index}">
+        <div class="doc-head">
+          <span class="mono"><strong style="color:#1e40af;">[${d.index + 1}]</strong> ${esc(d.doc_id)} · ${esc(d.source)}</span>
+        </div>
+        <div class="doc-sent">${highlightSentenceHtml(d.clean, d.head_span, d.tail_span)}</div>
+      </div>`
+      )
+      .join("");
+
+    // Audit tab
+    const diffBox = $("#retry-diff-box");
+    if (data.retry_history?.length) {
+      diffBox.innerHTML = data.retry_history
+        .map(
+          (h) => `
+        <div class="diff-card">
+          <div class="diff-title">自动改错记录 · [${h.doc_index + 1}] ${esc(h.doc_id)}（第 ${h.round_from} → ${h.round_to} 轮）</div>
+          <div class="diff-pre bad">${esc(h.before_raw)}</div>
+          <div style="color:#b91c1c;margin:3px 0 5px;">错因：${esc((h.before_issues || []).join("；"))}</div>
+          <div class="diff-pre good">${esc(h.after_raw)}</div>
+        </div>`
+        )
+        .join("");
+    } else {
+      diffBox.innerHTML = "";
+    }
+
+    $("#traj-timeline").innerHTML = traj.length
+      ? traj.map((s) => `<li class="traj-item ${esc(s.status)}"><div class="traj-top"><span>${esc(s.title)}</span><span class="mono muted-text">${esc(s.ms)} ms</span></div><div class="traj-detail">${esc(s.detail)}</div></li>`).join("")
+      : `<li class="traj-item ok"><div class="traj-top"><span>论文库结构化图谱聚合</span><span class="mono muted-text">已核对</span></div><div class="traj-detail">切换到上方「SciERC 自检 Agent 演示」可实时运行 4 步 LangGraph 状态机与幻觉重试。</div></li>`;
+
+    $("#audit-list").innerHTML = docs
+      .map((d) => {
+        const checks = d.audit?.checks || {};
+        const keys = ["json_schema", "relation_enum", "entity_grounding"].filter((k) => checks[k]);
+        if (!keys.length) return "";
+        return `<div class="audit-doc-card"><div class="audit-doc-head"><span class="mono">[${d.index + 1}] ${esc(d.doc_id)}</span><span class="${d.audit.passed ? "gate-ok" : "gate-bad"}">${d.audit.passed ? "✓ 合格" : "✕ 拦截"}</span></div>${keys
+          .map((k) => `<div class="gate-line"><span class="${checks[k].ok ? "gate-ok" : "gate-bad"}">${checks[k].ok ? "✓" : "✕"}</span><span><strong>${esc(checks[k].label)}：</strong>${esc(checks[k].detail)}</span></div>`)
+          .join("")}</div>`;
+      })
+      .join("");
+  }
+
+  function switchKgSubtab(name) {
+    $$("#kg-workspace-pane .subtab").forEach((b) => b.classList.toggle("active", b.dataset.subtab === name));
+    $$("#kg-workspace-pane .subview").forEach((v) => v.classList.toggle("active", v.id === `subview-${name}`));
+  }
+
+  function getFilteredTriples() {
+    const all = state.kgPayload?.triples || [];
+    return state.activeRelFilter === "ALL" ? all : all.filter((t) => t.relation === state.activeRelFilter);
+  }
+
+  function renderRelFilterBar(triples) {
+    const counts = {};
+    triples.forEach((t) => (counts[t.relation] = (counts[t.relation] || 0) + 1));
+    const keys = Object.keys(counts);
+    const bar = $("#rel-filter-bar");
+    if (!keys.length) { bar.innerHTML = ""; return; }
+    bar.innerHTML = [
+      `<button class="filter-pill ${state.activeRelFilter === "ALL" ? "active" : ""}" data-rel="ALL" type="button">全部 (${triples.length})</button>`,
+      ...keys.map((code) => {
+        const m = relMeta(code);
+        const active = state.activeRelFilter === code;
+        const style = active ? `background:${m.color};border-color:${m.color};color:#fff;` : `color:${m.color};border-color:${m.border};background:${m.bg};`;
+        return `<button class="filter-pill ${active ? "active" : ""}" data-rel="${esc(code)}" style="${style}" type="button">${esc(state.graphLang === "zh" ? m.zh : code)} (${counts[code]})</button>`;
+      }),
+    ].join("");
+    bar.onclick = (e) => {
+      const btn = e.target.closest(".filter-pill");
+      if (!btn) return;
+      state.activeRelFilter = btn.dataset.rel;
+      state.selectedTripleId = null;
+      state.selectedNode = null;
+      state.selectedPathEdgeIds = null;
+      renderRelFilterBar(state.kgPayload.triples);
+      renderTripleCards();
+      buildAndRenderGraph();
+    };
+  }
+
+  function renderTripleCards() {
+    const list = $("#triple-list");
+    const triples = getFilteredTriples();
+    list.innerHTML = triples
+      .map(
+        (t) => `
+      <div class="triple-card ${state.selectedTripleId === t.id ? "selected" : ""}" data-tid="${esc(t.id)}">
+        <div class="triple-row">
+          <span class="ent-head-txt">${esc(t.head)}</span>
+          ${relBadgeHtml(t.relation, state.graphLang === "zh" ? "both" : "en")}
+          <span class="ent-tail-txt">${esc(t.tail)}</span>
+        </div>
+        <div class="triple-foot">
+          <span class="mono">出处 ${(t.doc_indices || []).map((i) => `[${i + 1}]`).join(" ")}</span>
+          <span>${t.recovered_by_retry ? `<span class="retry-fixed-tag">自动改错</span> ` : ""}<span class="pass-tag">✓ 已核对</span></span>
+        </div>
+      </div>`
+      )
+      .join("");
+    list.onclick = (e) => {
+      const card = e.target.closest(".triple-card");
+      if (!card) return;
+      selectTriple(state.selectedTripleId === card.dataset.tid ? null : card.dataset.tid);
+    };
+  }
+
+  function selectTriple(tid) {
+    state.selectedTripleId = tid;
+    state.selectedNode = null;
+    state.selectedPathEdgeIds = null;
+    renderTripleCards();
+    applyGraphHighlight();
+    const dock = $("#evidence-dock");
+    if (!tid || !state.kgPayload) {
+      dock.innerHTML = `<span class="dock-hint">小提示：点击图中的任意<strong>概念方块</strong>或<strong>关系标签</strong>，这里会显示它来自哪篇论文。</span>`;
+      return;
+    }
+    const tr = getFilteredTriples().find((x) => x.id === tid);
+    const docIdx = tr?.doc_indices?.[0];
+    const doc = state.kgPayload.docs?.[docIdx];
+    if (!doc) return;
+    dock.innerHTML = `<div class="dock-meta"><span>${relBadgeHtml(tr.relation, "both")} <span class="mono muted-text" style="margin-left:6px;">出处 [${docIdx + 1}] · ${esc(doc.source)}</span></span></div><div>${highlightSentenceHtml(doc.clean, doc.head_span, doc.tail_span)}</div>`;
+  }
+
+  function selectNode(nid) {
+    state.selectedNode = state.selectedNode === nid ? null : nid;
+    state.selectedTripleId = null;
+    state.selectedPathEdgeIds = null;
+    renderTripleCards();
+    applyGraphHighlight();
+    const dock = $("#evidence-dock");
+    if (!state.selectedNode) {
+      dock.innerHTML = `<span class="dock-hint">小提示：点击图中的任意<strong>概念方块</strong>或<strong>关系标签</strong>，这里会显示它来自哪篇论文。</span>`;
+      return;
+    }
+    const hits = getFilteredTriples().filter((t) => t.head === nid || t.tail === nid);
+    const doc = hits[0] ? state.kgPayload?.docs?.[hits[0].doc_indices[0]] : null;
+    dock.innerHTML = `<div class="dock-meta"><span>概念 <strong>${esc(nid)}</strong> · 关联 <strong>${hits.length}</strong> 条关系</span></div><div>${doc ? highlightSentenceHtml(doc.clean, doc.head_span, doc.tail_span) : ""}</div>`;
+  }
+
+  // -------------------- Zero-Overlap Interactive SVG Knowledge Graph --------------------
+  const KG_W = 780, KG_H = 460;
+
+  function wrapEntityPill(label) {
+    const clean = String(label || "").trim();
+    if (clean.length <= 18) return { lines: [clean], w: Math.max(104, clean.length * 7.1 + 30), h: 34 };
+    const words = clean.split(/\s+/);
+    if (words.length === 1) {
+      const shown = clean.length > 22 ? clean.slice(0, 21) + "…" : clean;
+      return { lines: [shown], w: Math.max(118, shown.length * 7.0 + 28), h: 34 };
+    }
+    let bestSplit = 1, bestDiff = Infinity;
+    for (let i = 1; i < words.length; i++) {
+      const diff = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+      if (diff < bestDiff) { bestDiff = diff; bestSplit = i; }
+    }
+    let l1 = words.slice(0, bestSplit).join(" "), l2 = words.slice(bestSplit).join(" ");
+    if (l1.length > 22) l1 = l1.slice(0, 21) + "…";
+    if (l2.length > 22) l2 = l2.slice(0, 21) + "…";
+    return { lines: [l1, l2], w: Math.max(116, Math.min(182, Math.max(l1.length, l2.length) * 6.9 + 30)), h: 46 };
+  }
+
+  function computeForceLayout(nodes, edges) {
+    const n = nodes.length;
+    if (!n) return;
+    const cx = KG_W / 2, cy = KG_H / 2;
+    const rad = Math.min(KG_W, KG_H) * (n > 8 ? 0.62 : 0.42);
+    nodes.forEach((nd, i) => {
+      const a = (2 * Math.PI * i) / n - Math.PI / 2;
+      nd.x = cx + rad * Math.cos(a) * 1.45;
+      nd.y = cy + rad * Math.sin(a) * 1.15;
+      nd.vx = 0; nd.vy = 0;
+    });
+    const nmap = new Map(nodes.map((x) => [x.id, x]));
+    for (let step = 0; step < 240; step++) {
+      const alpha = 1 - step / 240;
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const a = nodes[i], b = nodes[j];
+          let dx = b.x - a.x, dy = b.y - a.y;
+          if (Math.abs(dx) < 0.1 && Math.abs(dy) < 0.1) { dx = 1; dy = 0.6; }
+          const dist = Math.hypot(dx, dy) || 1;
+          const rep = 36000 / (dist * dist + 200);
+          a.vx -= (dx / dist) * rep; a.vy -= (dy / dist) * rep;
+          b.vx += (dx / dist) * rep; b.vy += (dy / dist) * rep;
+          const minX = (a.w + b.w) / 2 + 54, minY = (a.h + b.h) / 2 + 54;
+          if (Math.abs(dx) < minX && Math.abs(dy) < minY) {
+            const ox = minX - Math.abs(dx), oy = minY - Math.abs(dy);
+            if (ox < oy) { const p = ox * 0.28 * (dx >= 0 ? 1 : -1); a.x -= p; b.x += p; }
+            else { const p = oy * 0.28 * (dy >= 0 ? 1 : -1); a.y -= p; b.y += p; }
+          }
+        }
+      }
+      for (const e of edges) {
+        const s = nmap.get(e.source), t = nmap.get(e.target);
+        if (!s || !t) continue;
+        const dx = t.x - s.x, dy = t.y - s.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const pull = (dist - Math.max(245, (s.w + t.w) / 2 + 120)) * 0.03;
+        s.vx += (dx / dist) * pull; s.vy += (dy / dist) * pull;
+        t.vx -= (dx / dist) * pull; t.vy -= (dy / dist) * pull;
+      }
+      for (const nd of nodes) {
+        nd.vx = (nd.vx + (cx - nd.x) * 0.008) * 0.72;
+        nd.vy = (nd.vy + (cy - nd.y) * 0.011) * 0.72;
+        nd.x += nd.vx * Math.max(0.15, alpha);
+        nd.y += nd.vy * Math.max(0.15, alpha);
+      }
+    }
+  }
+
+  function computeLayeredLayout(nodes, edges) {
+    if (!nodes.length) return;
+    const indeg = new Map(nodes.map((n) => [n.id, 0]));
+    const adj = new Map(nodes.map((n) => [n.id, []]));
+    edges.forEach((e) => { indeg.set(e.target, (indeg.get(e.target) || 0) + 1); adj.get(e.source)?.push(e.target); });
+    const layer = new Map(), q = [];
+    nodes.forEach((n) => { if (!indeg.get(n.id)) { layer.set(n.id, 0); q.push(n.id); } });
+    if (!q.length) { layer.set(nodes[0].id, 0); q.push(nodes[0].id); }
+    let guard = 0;
+    while (q.length && guard++ < 250) {
+      const u = q.shift(), lu = layer.get(u) || 0;
+      for (const v of adj.get(u) || []) {
+        const cand = Math.min(lu + 1, 4);
+        if (!layer.has(v) || layer.get(v) < cand) { layer.set(v, cand); q.push(v); }
+      }
+    }
+    nodes.forEach((n) => { if (!layer.has(n.id)) layer.set(n.id, 1); });
+    const cols = new Map();
+    nodes.forEach((n) => { const l = layer.get(n.id); if (!cols.has(l)) cols.set(l, []); cols.get(l).push(n); });
+    const sortedCols = Array.from(cols.keys()).sort((a, b) => a - b);
+    const colMaxW = sortedCols.map((k) => Math.max(...cols.get(k).map((n) => n.w)));
+    const gapX = state.graphLang === "zh" ? 115 : 145;
+    let cx = 0;
+    sortedCols.forEach((ck, ci) => {
+      cx = ci === 0 ? colMaxW[0] / 2 : cx + colMaxW[ci - 1] / 2 + gapX + colMaxW[ci] / 2;
+      const list = cols.get(ck).sort((a, b) => b.degree - a.degree);
+      const yStep = 94;
+      const sy = KG_H / 2 - ((list.length - 1) * yStep) / 2;
+      list.forEach((nd, ri) => { nd.x = cx; nd.y = sy + ri * yStep; });
+    });
+  }
+
+  function edgeGeometry(e, s, t, allNodes = []) {
+    const dx = t.x - s.x, dy = t.y - s.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dist, ny = dx / dist;
+    let bend = e.curveOffset;
+    if (allNodes.length) {
+      const hits = (b) => {
+        const px = 0.5 * ((s.x + t.x) / 2) + 0.5 * ((s.x + t.x) / 2 + nx * b);
+        const py = 0.5 * ((s.y + t.y) / 2) + 0.5 * ((s.y + t.y) / 2 + ny * b);
+        return allNodes.some((nd) => nd.id !== s.id && nd.id !== t.id && Math.abs(px - nd.x) < nd.w / 2 + 44 && Math.abs(py - nd.y) < nd.h / 2 + 22);
+      };
+      if (hits(bend)) {
+        for (const c of [-bend - 36, bend + 48, -bend - 78, bend + 84]) {
+          if (!hits(c)) { bend = c; break; }
+        }
+      }
+    }
+    const cx = (s.x + t.x) / 2 + nx * bend, cy = (s.y + t.y) / 2 + ny * bend;
+    const clip = (o, to, w, h, pad) => {
+      const vx = to.x - o.x, vy = to.y - o.y;
+      if (Math.abs(vx) < 0.001 && Math.abs(vy) < 0.001) return o;
+      const k = Math.min(Math.abs(vx) > 0.001 ? (w / 2 + pad) / Math.abs(vx) : Infinity, Math.abs(vy) > 0.001 ? (h / 2 + pad) / Math.abs(vy) : Infinity, 0.48);
+      return { x: o.x + vx * k, y: o.y + vy * k };
+    };
+    const p0 = clip(s, { x: cx, y: cy }, s.w, s.h, 2);
+    const p1 = clip(t, { x: cx, y: cy }, t.w, t.h, 7);
+    return {
+      d: `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`,
+      mx: 0.25 * p0.x + 0.5 * cx + 0.25 * p1.x,
+      my: 0.25 * p0.y + 0.5 * cy + 0.25 * p1.y,
+    };
+  }
+
+  function buildAndRenderGraph() {
+    const triples = getFilteredTriples();
+    const svg = $("#kg-svg");
+    const emptyEl = $("#kg-empty");
+    if (!triples.length) { svg.innerHTML = ""; emptyEl.classList.remove("hidden"); $("#graph-stats-sub").textContent = "0 概念 · 0 关系"; return; }
+    emptyEl.classList.add("hidden");
+
+    const nmap = new Map(), pairCnt = new Map();
+    const ensure = (name, role) => {
+      if (!nmap.has(name)) {
+        const pill = wrapEntityPill(name);
+        nmap.set(name, { id: name, fullName: name, ...pill, inDeg: 0, outDeg: 0, degree: 0, x: KG_W / 2, y: KG_H / 2 });
+      }
+      const nd = nmap.get(name);
+      if (role === "head") nd.outDeg++; else nd.inDeg++;
+      nd.degree++;
+    };
+    const edges = triples.map((t) => {
+      ensure(t.head, "head"); ensure(t.tail, "tail");
+      const pk = [t.head, t.tail].sort().join("||");
+      const seq = pairCnt.get(pk) || 0; pairCnt.set(pk, seq + 1);
+      return { id: t.id, source: t.head, target: t.tail, relation: t.relation, color: t.color, bg: t.bg, border: t.border, recovered: t.recovered_by_retry, pk, seq };
+    });
+    edges.forEach((e) => {
+      const tot = pairCnt.get(e.pk) || 1;
+      e.curveOffset = tot === 1 ? (state.graphLayout === "layered" ? 12 : 20) : (e.seq - (tot - 1) / 2) * 56;
+    });
+    const nodes = Array.from(nmap.values());
+    if (state.graphLayout === "layered") computeLayeredLayout(nodes, edges);
+    else computeForceLayout(nodes, edges);
+
+    state.kgNodes = nodes; state.kgEdges = edges;
+    $("#graph-stats-sub").textContent = `${nodes.length} 个概念 · ${edges.length} 条关系 · 可拖拽 / 缩放 / 点击溯源`;
+
+    svg.innerHTML = "";
+    const defs = svgEl("defs");
+    const cols = new Map(edges.map((e) => [e.relation, e.color]));
+    for (const [rel, color] of cols.entries()) {
+      const mk = svgEl("marker", { id: `arrow-${rel}`, viewBox: "0 0 10 10", refX: "8.2", refY: "5", markerWidth: "6.5", markerHeight: "6.5", orient: "auto-start-reverse" });
+      mk.appendChild(svgEl("path", { d: "M 0 1.2 L 9 5 L 0 8.8 z", fill: color }));
+      defs.appendChild(mk);
+    }
+    svg.appendChild(defs);
+    const vp = svgEl("g", { id: "kg-viewport" });
+    const eLayer = svgEl("g"), nLayer = svgEl("g");
+    vp.append(eLayer, nLayer); svg.appendChild(vp);
+
+    const placed = [];
+    for (const e of edges) {
+      const s = nmap.get(e.source), t = nmap.get(e.target);
+      const geom = edgeGeometry(e, s, t, nodes);
+      const disp = state.graphLang === "zh" ? relMeta(e.relation).zh : e.relation;
+      let lblW = 16; for (const ch of disp) lblW += /[\u4e00-\u9fa5]/.test(ch) ? 11.5 : 6.4;
+      lblW = Math.max(44, lblW);
+      const lblH = 21;
+      let lx = geom.mx, ly = geom.my;
+      for (const pl of placed) {
+        if (Math.abs(lx - pl.x) < (lblW + pl.w) / 2 + 4 && Math.abs(ly - pl.y) < lblH + 4) ly += ly >= pl.y ? lblH + 5 : -(lblH + 5);
+      }
+      placed.push({ x: lx, y: ly, w: lblW });
+
+      const g = svgEl("g", { class: "kg-edge" });
+      const hitPath = svgEl("path", { d: geom.d, fill: "none", stroke: "transparent", "stroke-width": 14 });
+      const path = svgEl("path", { d: geom.d, fill: "none", stroke: e.color, "stroke-width": 2, "stroke-dasharray": e.recovered ? "5 3" : null, "marker-end": `url(#arrow-${e.relation})` });
+      const lblBg = svgEl("rect", { x: lx - lblW / 2, y: ly - lblH / 2, width: lblW, height: lblH, rx: 10.5, fill: e.bg, stroke: e.border, "stroke-width": 1.2 });
+      const lblTxt = svgEl("text", { x: lx, y: ly + (state.graphLang === "zh" ? 3.8 : 3.4), "text-anchor": "middle", "font-size": state.graphLang === "zh" ? 10.8 : 9.6, "font-weight": 700, fill: e.color, "font-family": state.graphLang === "zh" ? "Inter, PingFang SC, Microsoft YaHei UI, sans-serif" : "JetBrains Mono, monospace" }, disp);
+      g.append(hitPath, path, lblBg, lblTxt);
+      g.onclick = (evt) => { evt.stopPropagation(); selectTriple(state.selectedTripleId === e.id ? null : e.id); };
+      g.onmouseenter = (evt) => showTooltip(evt, `<strong>${esc(e.source)}</strong><br/>→ ${esc(relMeta(e.relation).zh_full)} (${esc(e.relation)})<br/>→ <strong>${esc(e.target)}</strong>`);
+      g.onmousemove = moveTooltip; g.onmouseleave = hideTooltip;
+      e._els = { g, hitPath, path, lblBg, lblTxt, lblW, lblH };
+      eLayer.appendChild(g);
+    }
+
+    const maxDeg = Math.max(...nodes.map((n) => n.degree), 1);
+    for (const nd of nodes) {
+      const isHub = nd.degree >= 2 && nd.degree === maxDeg;
+      const stroke = isHub ? "#1e40af" : nd.inDeg === 0 ? "#3b82f6" : nd.outDeg === 0 ? "#047857" : "#475569";
+      const g = svgEl("g", { class: "kg-node", transform: `translate(${nd.x.toFixed(1)}, ${nd.y.toFixed(1)})` });
+      g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2 + 2, width: nd.w, height: nd.h, rx: 9, fill: "rgba(24,24,27,0.06)" }));
+      g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2, width: nd.w, height: nd.h, rx: 9, fill: isHub ? "#eff6ff" : "#fff", stroke, "stroke-width": isHub ? 2 : 1.4 }));
+      g.appendChild(svgEl("circle", { cx: -nd.w / 2 + 12, cy: 0, r: 3.5, fill: stroke }));
+      if (nd.lines.length === 1) {
+        g.appendChild(svgEl("text", { x: 5, y: 4, "text-anchor": "middle", "font-size": 11.4, "font-weight": isHub ? 700 : 600, fill: "#18181b" }, nd.lines[0]));
+      } else {
+        const tx = svgEl("text", { x: 5, y: -4, "text-anchor": "middle", "font-size": 10.9, "font-weight": isHub ? 700 : 600, fill: "#18181b" });
+        tx.appendChild(svgEl("tspan", { x: 5, dy: 0 }, nd.lines[0]));
+        tx.appendChild(svgEl("tspan", { x: 5, dy: 14 }, nd.lines[1]));
+        g.appendChild(tx);
+      }
+      let dragging = false, moved = false, sp = null, op = null;
+      g.addEventListener("pointerdown", (evt) => { evt.stopPropagation(); dragging = true; moved = false; g.setPointerCapture(evt.pointerId); sp = clientToSvg(evt); op = { x: nd.x, y: nd.y }; });
+      g.addEventListener("pointermove", (evt) => {
+        if (!dragging) return;
+        const c = clientToSvg(evt), dx = (c.x - sp.x) / state.kgTransform.scale, dy = (c.y - sp.y) / state.kgTransform.scale;
+        if (Math.hypot(dx, dy) > 3) moved = true;
+        nd.x = op.x + dx; nd.y = op.y + dy;
+        g.setAttribute("transform", `translate(${nd.x.toFixed(1)}, ${nd.y.toFixed(1)})`);
+        for (const e of edges) {
+          if (e.source !== nd.id && e.target !== nd.id) continue;
+          const gm = edgeGeometry(e, nmap.get(e.source), nmap.get(e.target), nodes);
+          e._els.hitPath.setAttribute("d", gm.d); e._els.path.setAttribute("d", gm.d);
+          e._els.lblBg.setAttribute("x", gm.mx - e._els.lblW / 2); e._els.lblBg.setAttribute("y", gm.my - e._els.lblH / 2);
+          e._els.lblTxt.setAttribute("x", gm.mx); e._els.lblTxt.setAttribute("y", gm.my + (state.graphLang === "zh" ? 3.8 : 3.4));
+        }
+      });
+      g.addEventListener("pointerup", (evt) => { if (!dragging) return; dragging = false; try { g.releasePointerCapture(evt.pointerId); } catch (_) {} if (!moved) selectNode(nd.id); });
+      g.onmouseenter = (evt) => showTooltip(evt, `<strong>${esc(nd.fullName)}</strong><br/>发出 ${nd.outDeg} · 指向 ${nd.inDeg}`);
+      g.onmousemove = moveTooltip; g.onmouseleave = hideTooltip;
+      nd._el = g; nLayer.appendChild(g);
+    }
+
+    svg.onclick = () => {
+      if (state.selectedTripleId || state.selectedNode || state.selectedPathEdgeIds) {
+        state.selectedTripleId = null; state.selectedNode = null; state.selectedPathEdgeIds = null;
+        renderTripleCards(); applyGraphHighlight();
+      }
+    };
+    fitKgToView();
+    applyGraphHighlight();
+  }
+
+  function applyGraphHighlight() {
+    const tid = state.selectedTripleId, nid = state.selectedNode, pids = state.selectedPathEdgeIds;
+    if (!tid && !nid && !pids) {
+      state.kgNodes.forEach((n) => n._el?.classList.remove("kg-dim"));
+      state.kgEdges.forEach((e) => e._els?.g.classList.remove("kg-dim"));
+      return;
+    }
+    const aN = new Set(), aE = new Set();
+    if (pids?.length) {
+      const ps = new Set(pids);
+      state.kgEdges.forEach((e) => { if (ps.has(e.id)) { aE.add(e.id); aN.add(e.source); aN.add(e.target); } });
+    } else if (tid) {
+      const e = state.kgEdges.find((x) => x.id === tid);
+      if (e) { aE.add(e.id); aN.add(e.source); aN.add(e.target); }
+    } else if (nid) {
+      aN.add(nid);
+      state.kgEdges.forEach((e) => { if (e.source === nid || e.target === nid) { aE.add(e.id); aN.add(e.source); aN.add(e.target); } });
+    }
+    state.kgNodes.forEach((n) => n._el?.classList.toggle("kg-dim", !aN.has(n.id)));
+    state.kgEdges.forEach((e) => e._els?.g.classList.toggle("kg-dim", !aE.has(e.id)));
+  }
+
+  function clientToSvg(evt) {
+    const r = $("#kg-svg").getBoundingClientRect();
+    return { x: ((evt.clientX - r.left) / Math.max(r.width, 1)) * KG_W, y: ((evt.clientY - r.top) / Math.max(r.height, 1)) * KG_H };
+  }
+  function applyKgTransform() {
+    const vp = $("#kg-viewport");
+    if (vp) vp.setAttribute("transform", `translate(${state.kgTransform.x.toFixed(1)}, ${state.kgTransform.y.toFixed(1)}) scale(${state.kgTransform.scale.toFixed(3)})`);
+  }
+  function fitKgToView() {
+    if (!state.kgNodes.length) return;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    state.kgNodes.forEach((n) => { minX = Math.min(minX, n.x - n.w / 2); maxX = Math.max(maxX, n.x + n.w / 2); minY = Math.min(minY, n.y - n.h / 2); maxY = Math.max(maxY, n.y + n.h / 2); });
+    const pad = 34;
+    const scale = Math.min(1.06, Math.max(0.32, Math.min(KG_W / Math.max(120, maxX - minX + pad * 2), KG_H / Math.max(120, maxY - minY + pad * 2))));
+    state.kgTransform = { scale, x: KG_W / 2 - ((minX + maxX) / 2) * scale, y: KG_H / 2 - ((minY + maxY) / 2) * scale };
+    applyKgTransform();
+  }
+  function zoomKg(f) {
+    const os = state.kgTransform.scale, ns = Math.max(0.28, Math.min(2.2, os * f)), r = ns / os;
+    state.kgTransform = { scale: ns, x: KG_W / 2 - (KG_W / 2 - state.kgTransform.x) * r, y: KG_H / 2 - (KG_H / 2 - state.kgTransform.y) * r };
+    applyKgTransform();
+  }
+  function initKgPanZoom() {
+    const svg = $("#kg-svg");
+    let pan = false, ps = null, ot = null;
+    svg.addEventListener("pointerdown", (e) => { if (e.target.closest(".kg-node") || e.target.closest(".kg-edge")) return; pan = true; ps = clientToSvg(e); ot = { ...state.kgTransform }; svg.setPointerCapture(e.pointerId); });
+    svg.addEventListener("pointermove", (e) => { if (!pan) return; const c = clientToSvg(e); state.kgTransform.x = ot.x + (c.x - ps.x); state.kgTransform.y = ot.y + (c.y - ps.y); applyKgTransform(); });
+    svg.addEventListener("pointerup", (e) => { if (!pan) return; pan = false; try { svg.releasePointerCapture(e.pointerId); } catch (_) {} });
+    svg.addEventListener("wheel", (e) => { e.preventDefault(); zoomKg(e.deltaY < 0 ? 1.1 : 0.91); }, { passive: false });
+  }
+
+  // -------------------- Single-Sentence Extractor Sub-Pane --------------------
+  const STOP_WORDS = new Set(["in", "this", "paper", "we", "propose", "to", "improve", "performance", "at", "the", "a", "an", "of", "for", "and", "or", "is", "are", "was", "were", "as", "into", "on", "with", "from", "by", "that", "which", "much", "than", "show", "shows", "however", "suffers", "lack", "serves", "both", "our", "their", "these", "also", "been", "can", "will", "using", "used", "based", "experiments"]);
+
+  function renderSuggestChips() {
+    const text = $("#plain-sent-input").value;
+    const chunks = text.replace(/[^\w\s\-+()]/g, " | ").split("|");
+    const cands = [], seen = new Set();
+    for (const ch of chunks) {
+      let buf = [];
+      const flush = () => {
+        const ph = buf.join(" ").trim();
+        if (ph.length >= 3 && !seen.has(ph.toLowerCase()) && text.includes(ph)) { seen.add(ph.toLowerCase()); cands.push(ph); }
+        buf = [];
+      };
+      for (const w of ch.trim().split(/\s+/).filter(Boolean)) {
+        if (STOP_WORDS.has(w.toLowerCase())) flush();
+        else { buf.push(w); if (buf.length >= 4) flush(); }
+      }
+      flush();
+    }
+    const wrap = $("#suggest-chips");
+    wrap.innerHTML = cands.slice(0, 8).map((c) => `<button class="sug-chip" data-ph="${esc(c)}" type="button">${esc(c)}</button>`).join("");
+    wrap.onclick = (e) => {
+      const b = e.target.closest(".sug-chip");
+      if (!b) return;
+      if (state.nextSuggestTarget === "head") { $("#head-ent-input").value = b.dataset.ph; state.nextSuggestTarget = "tail"; }
+      else { $("#tail-ent-input").value = b.dataset.ph; state.nextSuggestTarget = "head"; }
+      updateLivePreview();
+    };
+  }
+
+  function composeMarked(p, h, t) {
+    p = p.trim(); h = h.trim(); t = t.trim();
+    if (!p || !h || !t || h === t) return null;
+    let hi = p.indexOf(h), ti = p.indexOf(t);
+    if (hi < 0 || ti < 0) return null;
+    if (!(hi + h.length <= ti || ti + t.length <= hi)) return null;
+    return [{ s: hi, e: hi + h.length, r: `[[ ${h} ]]` }, { s: ti, e: ti + t.length, r: `<< ${t} >>` }]
+      .sort((a, b) => b.s - a.s).reduce((acc, it) => acc.slice(0, it.s) + it.r + acc.slice(it.e), p);
+  }
+
+  function updateLivePreview() {
+    const mk = composeMarked($("#plain-sent-input").value, $("#head-ent-input").value, $("#tail-ent-input").value);
+    if (mk) { $("#live-marked-preview").innerHTML = highlightMarkedTextHtml(mk); $("#raw-sent-input").value = mk; }
+    else { $("#live-marked-preview").innerHTML = `<span style="color:#b45309;">请确保 A / B 两个词原样出现在原句中且不重叠。</span>`; }
+  }
+
+  async function runExtract(sim = false) {
+    const body = state.extractMode === "visual"
+      ? { sentence: $("#plain-sent-input").value, head: $("#head-ent-input").value, tail: $("#tail-ent-input").value, simulate_hallucination: sim }
+      : { sentence: $("#raw-sent-input").value, simulate_hallucination: sim };
+    const resp = await fetch("/api/extract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await resp.json();
+    const verdict = $("#ext-verdict");
+    if (d.error && !d.audit) {
+      verdict.className = "verdict-badge bad"; verdict.textContent = "输入有误";
+      $("#ext-triple-visual").innerHTML = `<span style="color:#b91c1c;">${esc(d.error)}</span>`;
+      $("#ext-checks").innerHTML = ""; return;
+    }
+    verdict.className = `verdict-badge ${d.ok ? "ok" : "bad"}`;
+    verdict.textContent = d.ok ? "✓ 三道质检全过" : "✕ 质检拦截异常";
+    $("#ext-engine-meta").textContent = `${d.engine_used || "离线"} · ${d.ms ?? "--"} ms`;
+    if (d.result?.head && d.result?.tail) {
+      const rm = relMeta(d.result.relation);
+      $("#ext-triple-visual").innerHTML = `<span class="tv-node head">${esc(d.result.head)}</span><span class="tv-arrow">${relBadgeHtml(d.result.relation, state.relMap[d.result.relation] ? "both" : "en")}<span class="mono">──────▶</span></span><span class="tv-node tail">${esc(d.result.tail)}</span>`;
+      const ps = $("#ext-plain-sentence"); ps.classList.remove("hidden");
+      ps.innerHTML = d.ok
+        ? `<strong>大白话解读：</strong><span class="ent-head-txt">${esc(d.result.head)}</span> 与 <span class="ent-tail-txt">${esc(d.result.tail)}</span> 是<strong>「${esc(rm.zh_full || rm.zh)}」</strong>关系，且两词与原文一字不差。`
+        : `<strong style="color:#b91c1c;">护栏已拦截：</strong>下方标红关未通过；在 LangGraph 自动流程中会退回重试。`;
+    }
+    const ch = d.audit?.checks || {};
+    $("#ext-checks").innerHTML = ["json_schema", "relation_enum", "entity_grounding"].map((k) => ch[k] ? `<div class="check-row ${ch[k].ok ? "ok" : "bad"}"><span class="${ch[k].ok ? "gate-ok" : "gate-bad"}">${ch[k].ok ? "✓" : "✕"}</span><div><div class="check-title">${esc(ch[k].label)}</div><div class="check-detail">${esc(ch[k].detail)}</div></div></div>` : "").join("");
+    state.lastExtractJson = d.result ? JSON.stringify(d.result, null, 2) : String(d.raw || "");
+    $("#ext-json").textContent = state.lastExtractJson;
+  }
+
+  // ==================== VIEW 5: TECH & BENCHMARKS ====================
+  const ACC_SERIES = [
+    { key: "macro_f1", label: "7类综合分 (Macro-F1)", color: "#1e40af" },
+    { key: "strict_e2e", label: "三项全对 (Strict E2E)", color: "#047857" },
+    { key: "relation_acc", label: "关系猜对率 (Acc)", color: "#6d28d9" },
+    { key: "entity_exact", label: "不改词率 (Entity Exact)", color: "#0e7490" },
+    { key: "strict_json", label: "格式规范 (JSON)", color: "#94a3b8" },
+  ];
+
+  function renderTechStatic() {
+    $("#glossary-grid").innerHTML = (state.bench.glossary || []).map((g) => `<div class="glossary-card"><div class="glossary-head"><span class="glossary-term">${esc(g.term)}</span><span class="glossary-en">${esc(g.en)}</span></div><div class="glossary-plain">${esc(g.plain)}</div></div>`).join("");
+    renderPerspective("overview");
+    $("#overview-relations").innerHTML = state.bench.relations.map((r) => `<div class="rel-guide-card"><div class="rel-guide-top">${relBadgeHtml(r.code, "zh")}<span class="mono muted-text" style="font-size:11px;">${esc(r.code)}</span></div><div class="rel-desc"><strong>${esc(r.zh_full || r.zh)}：</strong>${esc(r.desc)}</div><div class="rel-example">例：${esc(r.example_head)} → ${esc(r.example_tail)}</div></div>`).join("");
+
+    const tog = $("#acc-metric-toggles");
+    tog.innerHTML = ACC_SERIES.map((s) => `<button class="series-toggle ${state.accMetrics.has(s.key) ? "" : "off"}" data-key="${s.key}" type="button"><span class="series-swatch" style="background:${s.color}"></span><span>${esc(s.label)}</span></button>`).join("");
+    tog.onclick = (e) => {
+      const b = e.target.closest(".series-toggle"); if (!b) return;
+      const k = b.dataset.key;
+      if (state.accMetrics.has(k) && state.accMetrics.size > 1) state.accMetrics.delete(k); else state.accMetrics.add(k);
+      b.classList.toggle("off", !state.accMetrics.has(k));
+      renderAccChart();
+    };
+    $("#serving-metric-seg").onclick = (e) => {
+      const b = e.target.closest(".mini-seg-btn"); if (!b) return;
+      state.servingMetric = b.dataset.metric;
+      $$("#serving-metric-seg .mini-seg-btn").forEach((x) => x.classList.toggle("active", x.dataset.metric === state.servingMetric));
+      renderServingChart();
+    };
+
+    $("#tbl-acc-body").innerHTML = state.bench.accuracy.map((r) => `<tr class="${r.id === "vllm_fp8" ? "row-best" : ""}"><td><strong>${esc(r.label)}</strong></td><td class="mono">${esc(r.engine)}</td><td class="num">${r.strict_json.toFixed(2)}%</td><td class="num">${r.entity_exact.toFixed(2)}%</td><td class="num">${r.relation_acc.toFixed(2)}%</td><td class="num"><strong>${r.macro_f1.toFixed(2)}%</strong></td><td class="num"><strong>${r.strict_e2e.toFixed(2)}%</strong></td><td class="num">${r.eval_time_s.toFixed(1)} 秒</td><td class="wrap">${esc(r.note)}</td></tr>`).join("");
+    $("#tbl-serving-body").innerHTML = state.bench.serving.map((r) => `<tr class="${r.code === "vLLM FP8" && r.concurrency === 32 ? "row-best" : ""}"><td><strong>${esc(r.engine)}</strong></td><td class="num">${r.concurrency} 人</td><td class="num"><strong>${r.throughput.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</strong></td><td class="num">${r.ttft_ms.toFixed(1)}</td><td class="num">${r.tpot_ms.toFixed(1)}</td><td class="num">${r.p99_s.toFixed(2)}</td><td class="num">${r.speedup.toFixed(2)}×</td><td><span class="${r.p99_s <= 2.0 ? "sla-ok" : "sla-miss"}">${r.p99_s <= 2.0 ? "✓ 达标" : ">2s"}</span></td></tr>`).join("");
+
+    const m = state.bench.memory, tot = m.gpu_total_gib;
+    $("#chart-vram-wrap").innerHTML = `
+      <div><div class="vram-row-head"><span><strong>压缩前（16 位 BF16）</strong></span><span class="mono">权重 <strong>${m.bf16_weights_gib} GiB</strong> / 24 GiB</span></div><div class="vram-track"><div class="vram-seg bf16" style="width:${(m.bf16_weights_gib / tot * 100).toFixed(1)}%">${m.bf16_weights_gib} GiB</div><div class="vram-seg kv-light" style="width:24%">剩余空间较小</div></div></div>
+      <div><div class="vram-row-head"><span><strong>压缩后（8 位 FP8）</strong></span><span class="mono" style="color:#047857;">权重 <strong>${m.fp8_weights_gib} GiB (-${m.weight_saving_pct}%)</strong></span></div><div class="vram-track"><div class="vram-seg fp8" style="width:${(m.fp8_weights_gib / tot * 100).toFixed(1)}%">${m.fp8_weights_gib} GiB</div><div class="vram-seg kv" style="width:${(m.fp8_kv_cache_gib / tot * 100).toFixed(1)}%">并发缓存 ${m.fp8_kv_cache_gib} GiB</div><div class="vram-seg overhead" style="width:3%"></div></div></div>
+      <div class="vram-summary-box"><strong>一句话看懂：</strong>模型从 16 位压成 8 位少占 <strong>6.16 GiB 显存（省 43.0%）</strong>，腾出 <strong>11.84 GiB</strong> 给更多人同时排队提问，且 974 题实测完全没掉分（82.97%）。</div>`;
+
+    $("#lessons-grid").innerHTML = state.bench.lessons.map((l) => `<div class="lesson-card"><span class="lesson-tag">${esc(l.tag)}</span><h4>${esc(l.title)}</h4><p>${esc(l.detail)}</p></div>`).join("");
+
+    // SciERC presets & single-extract examples
+    const pWrap = $("#preset-chips");
+    pWrap.innerHTML = state.bench.preset_queries.map((p, i) => `<button class="chip ${i === 0 ? "active" : ""}" data-q="${esc(p.query)}" type="button">${esc(p.label)} <span class="chip-tag">${esc(p.tag)}</span></button>`).join("");
+    pWrap.onclick = (e) => { const b = e.target.closest(".chip"); if (!b) return; $$("#preset-chips .chip").forEach((c) => c.classList.remove("active")); b.classList.add("active"); $("#query-input").value = b.dataset.q; runSciErcAgent(); };
+
+    const eWrap = $("#extract-examples");
+    eWrap.innerHTML = state.bench.extraction_examples.map((ex, i) => `<button class="chip ${i === 0 ? "active" : ""}" data-i="${i}" type="button">${esc(ex.label)} <span class="chip-tag">${esc(ex.expected_zh)}</span></button>`).join("");
+    eWrap.onclick = (e) => { const b = e.target.closest(".chip"); if (!b) return; $$("#extract-examples .chip").forEach((c) => c.classList.remove("active")); b.classList.add("active"); const ex = state.bench.extraction_examples[Number(b.dataset.i)]; $("#plain-sent-input").value = ex.plain; $("#head-ent-input").value = ex.head; $("#tail-ent-input").value = ex.tail; renderSuggestChips(); updateLivePreview(); runExtract(false); };
+
+    $("#base-vs-sft-grid").innerHTML = state.bench.base_vs_sft.map((c) => `<div class="case-card"><div class="case-title">${esc(c.title)}</div><div class="case-sent">${highlightMarkedTextHtml(c.sentence)}</div><div class="case-col bad"><div class="case-col-tag">✕ 未训练原版失误</div><div class="case-code">${esc(c.base_pred)}</div><div>${esc(c.base_issue)}</div></div><div class="case-col good"><div class="case-col-tag">✓ 专项训练后</div><div class="case-code">${esc(c.sft_pred)}</div><div>${esc(c.sft_note)}</div></div></div>`).join("");
+  }
+
+  function renderPerspective(roleKey) {
+    state.activeRole = roleKey;
+    const p = state.bench.perspectives[roleKey] || state.bench.perspectives.overview;
+    $$("#perspective-switcher .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.role === roleKey));
+    $("#perspective-subtitle").textContent = p.subtitle;
+    const box = $("#overview-kpis");
+    box.innerHTML = p.kpis.map((k) => `<div class="kpi-card"><div class="kpi-head-row"><span class="kpi-label">${esc(k.label)}</span>${k.term ? `<span class="kpi-term-tag" data-tip="${esc(k.tip || k.label)}">${esc(k.term)} ?</span>` : ""}</div><div class="kpi-val-row"><span class="kpi-val ${esc(k.tone || "")}">${esc(k.value)}</span>${k.unit ? `<span class="kpi-unit">${esc(k.unit)}</span>` : ""}</div><div class="kpi-delta">${esc(k.delta)}</div></div>`).join("");
+    bindDynamicTips(box);
+    const fs = new Set(p.focus_stages || []);
+    $$("#arch-flow .arch-node").forEach((n) => n.classList.toggle("focus", fs.has(Number(n.dataset.stage))));
+    $("#perspective-highlights").innerHTML = p.highlights.map((l) => `<li>${esc(l)}</li>`).join("");
+  }
+
+  function renderAllBenchCharts() { renderAccChart(); renderEvalTimeChart(); renderServingChart(); }
+
+  function renderAccChart() {
+    const wrap = $("#chart-acc-wrap"); wrap.innerHTML = "";
+    const W = 560, H = 285, pad = { l: 42, r: 16, t: 22, b: 40 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}` });
+    const rows = state.bench.accuracy, active = ACC_SERIES.filter((s) => state.accMetrics.has(s.key));
+    [0, 25, 50, 75, 100].forEach((v) => {
+      const y = pad.t + ch - (v / 100) * ch;
+      svg.appendChild(svgEl("line", { x1: pad.l, y1: y, x2: W - pad.r, y2: y, stroke: v === 0 ? "#a1a1aa" : "#eceae2" }));
+      svg.appendChild(svgEl("text", { x: pad.l - 8, y: y + 3.5, "text-anchor": "end", "font-size": 10.2, fill: "#71717a", "font-family": "JetBrains Mono, monospace" }, `${v}%`));
+    });
+    const gw = cw / rows.length, gap = 4, bw = Math.min(28, (gw - 24 - (active.length - 1) * gap) / active.length);
+    const tbw = active.length * bw + (active.length - 1) * gap;
+    rows.forEach((r, gi) => {
+      const gx = pad.l + gi * gw + (gw - tbw) / 2;
+      active.forEach((s, si) => {
+        const v = r[s.key], bh = (v / 100) * ch, bx = gx + si * (bw + gap), by = pad.t + ch - bh;
+        const rect = svgEl("rect", { x: bx, y: by, width: bw, height: bh, rx: 3, fill: s.color, style: "cursor:pointer;" });
+        rect.onmouseenter = (e) => showTooltip(e, `<strong>${esc(r.label)}</strong><br/>${esc(s.label)}: <strong>${v.toFixed(2)}%</strong>`);
+        rect.onmousemove = moveTooltip; rect.onmouseleave = hideTooltip;
+        svg.appendChild(rect);
+        if (active.length <= 3) svg.appendChild(svgEl("text", { x: bx + bw / 2, y: by - 4, "text-anchor": "middle", "font-size": 9, "font-weight": 600, fill: "#3f3f46", "font-family": "JetBrains Mono, monospace" }, v.toFixed(1)));
+      });
+      svg.appendChild(svgEl("text", { x: pad.l + gi * gw + gw / 2, y: H - 14, "text-anchor": "middle", "font-size": 11.2, "font-weight": r.id === "vllm_fp8" ? 700 : 500, fill: r.id === "vllm_fp8" ? "#1e40af" : "#3f3f46" }, r.short));
+    });
+    wrap.appendChild(svg);
+  }
+
+  function renderEvalTimeChart() {
+    const wrap = $("#chart-time-wrap"); wrap.innerHTML = "";
+    const W = 560, H = 310, pad = { l: 96, r: 108, t: 22, b: 36 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}` });
+    [0, 50, 100, 150, 200].forEach((v) => {
+      const x = pad.l + (v / 200) * cw;
+      svg.appendChild(svgEl("line", { x1: x, y1: pad.t, x2: x, y2: H - pad.b, stroke: v === 0 ? "#a1a1aa" : "#eceae2" }));
+      svg.appendChild(svgEl("text", { x, y: H - 14, "text-anchor": "middle", "font-size": 10.2, fill: "#71717a", "font-family": "JetBrains Mono, monospace" }, `${v}秒`));
+    });
+    const colors = { base: "#71717a", lora_r8: "#d97706", lora_r16: "#b91c1c", sft_dpo: "#6d28d9", vllm_fp8: "#047857" };
+    const tags = { base: "原始基准", lora_r8: "外挂慢 1.40×", lora_r16: "外挂慢 1.97×", sft_dpo: "外挂慢 1.74×", vllm_fp8: "快 12.6× ✓" };
+    const rs = ch / state.bench.accuracy.length;
+    const bh = Math.min(30, Math.max(20, rs * 0.58));
+    state.bench.accuracy.forEach((r, i) => {
+      const cy = pad.t + i * rs + rs / 2, bw = (r.eval_time_s / 200) * cw;
+      const col = colors[r.id] || "#475569";
+      svg.appendChild(svgEl("text", { x: pad.l - 10, y: cy + 4, "text-anchor": "end", "font-size": 11.2, "font-weight": r.id === "vllm_fp8" ? 700 : 500, fill: "#27272a" }, r.short));
+      const rect = svgEl("rect", { x: pad.l, y: cy - bh / 2, width: Math.max(4, bw), height: bh, rx: 5, fill: col, style: "cursor:pointer;" });
+      rect.onmouseenter = (e) => showTooltip(e, `<strong>${esc(r.label)}</strong><br/>耗时：<strong>${r.eval_time_s.toFixed(1)} 秒</strong>`);
+      rect.onmousemove = moveTooltip; rect.onmouseleave = hideTooltip;
+      svg.appendChild(rect);
+      svg.appendChild(svgEl("text", { x: pad.l + bw + 8, y: cy - 1, "font-size": 11.2, "font-weight": 700, fill: col, "font-family": "JetBrains Mono, monospace" }, `${r.eval_time_s.toFixed(1)}s`));
+      svg.appendChild(svgEl("text", { x: pad.l + bw + 8, y: cy + 11.5, "font-size": 9.8, fill: "#71717a" }, tags[r.id] || ""));
+    });
+    wrap.appendChild(svg);
+  }
+
+  function renderServingChart() {
+    const mm = {
+      throughput: { title: "1~32 人同时提问：总输出速度对比 (tok/s)", max: 2600, ticks: [0, 650, 1300, 1950, 2600], sla: null },
+      p99_s: { title: "99% 用户等待时间对比 (秒 · 越低越好)", max: 4.2, ticks: [0, 1, 2, 3, 4], sla: 2.0 },
+      ttft_ms: { title: "首字等待时间 (TTFT 毫秒 · 越低越好)", max: 220, ticks: [0, 50, 100, 150, 200], sla: null },
+      tpot_ms: { title: "每字生成间隔 (TPOT 毫秒 · 越低越好)", max: 32, ticks: [0, 8, 16, 24, 32], sla: null },
+    };
+    const key = state.servingMetric, cfg = mm[key];
+    $("#serving-chart-title").textContent = cfg.title;
+    const wrap = $("#chart-serving-wrap"); wrap.innerHTML = "";
+    const W = 560, H = 295, pad = { l: 50, r: 22, t: 30, b: 40 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}` });
+    const concs = [1, 8, 16, 32];
+    const xOf = (c) => pad.l + (concs.indexOf(c) / 3) * cw, yOf = (v) => pad.t + ch - (v / cfg.max) * ch;
+    cfg.ticks.forEach((tv) => {
+      const y = yOf(tv);
+      svg.appendChild(svgEl("line", { x1: pad.l, y1: y, x2: W - pad.r, y2: y, stroke: tv === 0 ? "#a1a1aa" : "#eceae2" }));
+      svg.appendChild(svgEl("text", { x: pad.l - 8, y: y + 3.5, "text-anchor": "end", "font-size": 10, fill: "#71717a", "font-family": "JetBrains Mono, monospace" }, String(tv)));
+    });
+    concs.forEach((c) => svg.appendChild(svgEl("text", { x: xOf(c), y: H - 14, "text-anchor": "middle", "font-size": 11, fill: "#3f3f46" }, `${c} 人`)));
+    if (cfg.sla !== null) {
+      const sy = yOf(cfg.sla);
+      svg.appendChild(svgEl("line", { x1: pad.l, y1: sy, x2: W - pad.r, y2: sy, stroke: "#b45309", "stroke-width": 1.4, "stroke-dasharray": "6 4" }));
+      svg.appendChild(svgEl("text", { x: W - pad.r - 4, y: sy - 5, "text-anchor": "end", "font-size": 10, "font-weight": 700, fill: "#b45309" }, "2.0 秒流畅红线 (SLA)"));
+    }
+    const sdefs = [{ code: "vLLM FP8", label: "瘦身高速版 (FP8)", color: "#047857" }, { code: "vLLM BF16", label: "原精度加速版 (BF16)", color: "#1e40af" }, { code: "Transformers BF16", label: "默认方式", color: "#b91c1c" }];
+    sdefs.forEach((sd, i) => { svg.appendChild(svgEl("rect", { x: pad.l + i * 162, y: 7, width: 12, height: 3.5, rx: 2, fill: sd.color })); svg.appendChild(svgEl("text", { x: pad.l + i * 162 + 17, y: 12.5, "font-size": 10.5, "font-weight": 600, fill: "#3f3f46" }, sd.label)); });
+    for (const sd of sdefs) {
+      const pts = state.bench.serving.filter((r) => r.code === sd.code).sort((a, b) => a.concurrency - b.concurrency);
+      if (pts.length > 1) svg.appendChild(svgEl("path", { d: pts.map((p, i) => `${i === 0 ? "M" : "L"} ${xOf(p.concurrency).toFixed(1)} ${yOf(p[key]).toFixed(1)}`).join(" "), fill: "none", stroke: sd.color, "stroke-width": 2.6, "stroke-linecap": "round" }));
+      pts.forEach((p) => {
+        const cx = xOf(p.concurrency), cy = yOf(p[key]);
+        const dot = svgEl("circle", { cx, cy, r: 5, fill: "#fff", stroke: sd.color, "stroke-width": 2.4, style: "cursor:pointer;" });
+        dot.onmouseenter = (e) => showTooltip(e, `<strong>${esc(sd.label)}</strong>（${p.concurrency} 人）<br/>总速度：${p.throughput.toFixed(1)} tok/s · P99：${p.p99_s.toFixed(2)}s`);
+        dot.onmousemove = moveTooltip; dot.onmouseleave = hideTooltip;
+        svg.appendChild(dot);
+        if (p.concurrency === 32 || (sd.code === "Transformers BF16" && p.concurrency === 1)) {
+          const vStr = key === "throughput" ? `${p[key].toFixed(0)}` : `${p[key].toFixed(key === "p99_s" ? 2 : 1)}${key === "p99_s" ? "s" : ""}`;
+          svg.appendChild(svgEl("text", { x: cx + (p.concurrency === 1 ? 8 : -2), y: cy + (key === "ttft_ms" && sd.code === "vLLM FP8" ? 15 : -9), "text-anchor": p.concurrency === 1 ? "start" : "end", "font-size": 10, "font-weight": 700, fill: sd.color, "font-family": "JetBrains Mono, monospace" }, vStr));
+        }
+      });
+    }
+    wrap.appendChild(svg);
+  }
+
+  // -------------------- Event Bindings & Bootstrap --------------------
+  function bindEvents() {
+    $("#brand-home").onclick = () => switchView("library");
+    $$(".nav-tab").forEach((b) => (b.onclick = () => switchView(b.dataset.view)));
+    document.body.addEventListener("click", (e) => { const g = e.target.closest("[data-goto]"); if (g) switchView(g.dataset.goto); });
+
+    // Library
+    $("#btn-open-upload").onclick = () => openImportModal("upload");
+    $("#btn-open-arxiv").onclick = () => openImportModal("arxiv");
+    $("#btn-open-paste").onclick = () => openImportModal("paste");
+    $("#lib-filter-input").oninput = renderLibraryList;
+    $("#btn-sel-all").onclick = async () => { state.papers.forEach((p) => (p.selected = true)); await fetch("/api/papers/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, selected: true }) }); state.ideasKey = ""; state.reviewKey = ""; renderLibraryList(); };
+    $("#btn-sel-none").onclick = async () => { state.papers.forEach((p) => (p.selected = false)); await fetch("/api/papers/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, selected: false }) }); state.ideasKey = ""; state.reviewKey = ""; renderLibraryList(); };
+
+    // Import Modal
+    $("#close-import-btn").onclick = () => $("#import-modal").classList.add("hidden");
+    $("#import-modal").onclick = (e) => { if (e.target.id === "import-modal") $("#import-modal").classList.add("hidden"); };
+    $$("#import-tabs .subtab").forEach((b) => (b.onclick = () => switchImportTab(b.dataset.itab)));
+    const dz = $("#pdf-dropzone"), fi = $("#pdf-file-input");
+    dz.onclick = () => fi.click();
+    fi.onchange = () => setPendingFile(fi.files?.[0]);
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("dragover"); };
+    dz.ondragleave = () => dz.classList.remove("dragover");
+    dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("dragover"); setPendingFile(e.dataTransfer?.files?.[0]); };
+    $("#btn-submit-upload").onclick = submitUpload;
+    $("#btn-search-arxiv").onclick = () => runArxivSearch();
+    $("#arxiv-query-input").onkeydown = (e) => { if (e.key === "Enter") runArxivSearch(); };
+    $$(".arxiv-quick").forEach((b) => (b.onclick = () => runArxivSearch(b.dataset.aq)));
+    $("#btn-submit-paste").onclick = submitPaste;
+
+    // Compare & QA
+    $("#btn-export-cmp-md").onclick = exportCompareMarkdown;
+    $("#btn-export-cmp-csv").onclick = exportCompareCsv;
+    $("#btn-run-qa").onclick = () => runQA();
+    $("#qa-input").onkeydown = (e) => { if (e.key === "Enter") runQA(); };
+    $("#qa-prompts").onclick = (e) => { const b = e.target.closest(".chip"); if (b) runQA(b.dataset.q); };
+
+    // Studio
+    $$("#studio-switcher .seg-btn").forEach((b) => (b.onclick = () => switchStudioMode(b.dataset.studio)));
+    $("#btn-mine-ideas").onclick = runIdeaMining;
+    $("#idea-focus-input").onkeydown = (e) => { if (e.key === "Enter") runIdeaMining(); };
+    $("#btn-export-ideas").onclick = exportIdeasMarkdown;
+    $("#btn-gen-review").onclick = runRelatedWork;
+    $("#btn-copy-review").onclick = () => state.reviewData && copyText(state.reviewData.draft_md, "已复制综述正文");
+    $("#btn-export-review").onclick = () => state.reviewData && downloadBlob(state.reviewData.draft_md, "related-work.md", "text/markdown;charset=utf-8");
+    $("#btn-copy-bib").onclick = () => state.reviewData && copyText(state.reviewData.bibtex, "已复制全部 BibTeX");
+    $("#btn-export-bib").onclick = () => state.reviewData && downloadBlob(state.reviewData.bibtex, "references.bib", "text/plain;charset=utf-8");
+
+    // Graph & Expert Tool
+    $$("#graph-mode-switcher .seg-btn").forEach((b) => (b.onclick = () => switchGraphMode(b.dataset.gmode)));
+    $$("#kg-workspace-pane .subtab").forEach((b) => (b.onclick = () => switchKgSubtab(b.dataset.subtab)));
+    $("#btn-run-agent").onclick = runSciErcAgent;
+    $("#query-input").onkeydown = (e) => { if (e.key === "Enter") runSciErcAgent(); };
+    $("#sim-retry-toggle").onchange = runSciErcAgent;
+    $("#topk-select").onchange = runSciErcAgent;
+    $("#corpus-select").onchange = runSciErcAgent;
+    $("#layout-force").onclick = () => { state.graphLayout = "force"; $("#layout-force").classList.add("active"); $("#layout-layered").classList.remove("active"); buildAndRenderGraph(); };
+    $("#layout-layered").onclick = () => { state.graphLayout = "layered"; $("#layout-layered").classList.add("active"); $("#layout-force").classList.remove("active"); buildAndRenderGraph(); };
+    $("#lang-zh").onclick = () => { state.graphLang = "zh"; $("#lang-zh").classList.add("active"); $("#lang-en").classList.remove("active"); if (state.kgPayload) { renderRelFilterBar(state.kgPayload.triples); renderTripleCards(); buildAndRenderGraph(); } };
+    $("#lang-en").onclick = () => { state.graphLang = "en"; $("#lang-en").classList.add("active"); $("#lang-zh").classList.remove("active"); if (state.kgPayload) { renderRelFilterBar(state.kgPayload.triples); renderTripleCards(); buildAndRenderGraph(); } };
+    $("#kg-zoom-in").onclick = () => zoomKg(1.18);
+    $("#kg-zoom-out").onclick = () => zoomKg(0.84);
+    $("#kg-reset").onclick = fitKgToView;
+    $("#kg-export-svg").onclick = () => { const c = $("#kg-svg").cloneNode(true); c.setAttribute("xmlns", SVG_NS); c.insertBefore(svgEl("rect", { width: KG_W, height: KG_H, fill: "#fdfdfb" }), c.firstChild); downloadBlob(c.outerHTML, "scigraph-kg.svg", "image/svg+xml;charset=utf-8"); };
+    $("#kg-export-json").onclick = () => state.kgPayload && downloadBlob(JSON.stringify(state.kgPayload, null, 2), "scigraph-kg.json", "application/json;charset=utf-8");
+    initKgPanZoom();
+
+    // Single extractor
+    $("#mode-visual-btn").onclick = () => { state.extractMode = "visual"; $("#mode-visual-btn").classList.add("active"); $("#mode-raw-btn").classList.remove("active"); $("#extract-visual-pane").classList.remove("hidden"); $("#extract-raw-pane").classList.add("hidden"); };
+    $("#mode-raw-btn").onclick = () => { state.extractMode = "raw"; $("#mode-raw-btn").classList.add("active"); $("#mode-visual-btn").classList.remove("active"); $("#extract-visual-pane").classList.add("hidden"); $("#extract-raw-pane").classList.remove("hidden"); };
+    const grabSel = (target) => { const ta = $("#plain-sent-input"), s = ta.value.slice(ta.selectionStart, ta.selectionEnd).trim(); if (!s) return showToast("请先用鼠标选中一个词，或点下方快捷推荐词"); $(target === "head" ? "#head-ent-input" : "#tail-ent-input").value = s; updateLivePreview(); };
+    $("#btn-set-head").onclick = () => grabSel("head");
+    $("#btn-set-tail").onclick = () => grabSel("tail");
+    $("#btn-swap-ent").onclick = () => { const h = $("#head-ent-input").value; $("#head-ent-input").value = $("#tail-ent-input").value; $("#tail-ent-input").value = h; updateLivePreview(); };
+    $("#plain-sent-input").oninput = () => { renderSuggestChips(); updateLivePreview(); };
+    ["head-ent-input", "tail-ent-input"].forEach((id) => ($(`#${id}`).oninput = updateLivePreview));
+    $("#btn-run-extract").onclick = () => runExtract(false);
+    $("#btn-sim-halluc").onclick = () => runExtract(true);
+    $("#btn-copy-json").onclick = (e) => { e.preventDefault(); e.stopPropagation(); copyText(state.lastExtractJson, "已复制 JSON"); };
+
+    // Tech perspective
+    $("#perspective-switcher").onclick = (e) => { const b = e.target.closest(".seg-btn"); if (b) renderPerspective(b.dataset.role); };
+
+    // Engine Config modal
+    $("#open-config-btn").onclick = openConfigModal;
+    $("#close-config-btn").onclick = () => $("#config-modal").classList.add("hidden");
+    $("#btn-cancel-cfg").onclick = () => $("#config-modal").classList.add("hidden");
+    $("#config-modal").onclick = (e) => { if (e.target.id === "config-modal") $("#config-modal").classList.add("hidden"); };
+    $$(".preset-opt").forEach((b) => (b.onclick = () => { const p = ENGINE_PRESETS[b.dataset.preset]; if (!p) return; $("#cfg-mode").value = p.mode; $("#cfg-url").value = p.url; $("#cfg-model").value = p.model; $("#cfg-key").value = p.key; $("#cfg-test-msg").classList.add("hidden"); }));
+    $("#btn-test-conn").onclick = testConnection;
+    $("#btn-save-cfg").onclick = saveConfig;
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        $("#config-modal").classList.add("hidden");
+        $("#import-modal").classList.add("hidden");
+      }
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    const [benchResp] = await Promise.all([fetch("/api/benchmarks"), fetchStatus(false), loadPapers()]);
+    state.bench = await benchResp.json();
+    state.relMap = Object.fromEntries(state.bench.relations.map((r) => [r.code, r]));
+    renderTechStatic();
+    renderReadingCard(); // re-render badges now that relMap is ready
+
+    const hv = (window.location.hash || "").replace("#", "");
+    switchView(hv || "library", false);
+  }
+
+  init().catch((err) => console.error("SciGraph v3.0 init failed:", err));
+})();

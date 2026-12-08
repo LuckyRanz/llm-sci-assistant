@@ -1,13 +1,38 @@
+"""Unified greedy-decoding evaluator for Base & LoRA SFT models on ACL SciERC.
+
+Computes 5 reproducible metrics on the 974-sample held-out test set:
+    1. Strict JSON validity
+    2. Entity Exact match (zero-hallucination rate)
+    3. Relation Accuracy
+    4. 7-class Relation Macro-F1
+    5. Strict End-to-End Accuracy (all three correct)
+
+Usage:
+    python scripts/eval_model.py --out_file results/pred_base.jsonl
+    python scripts/eval_model.py --lora_path saves/qwen25_7b_lora_r16 --out_file results/pred_sft_r16.jsonl
+"""
+
 import argparse
 import json
 import os
 import time
+from pathlib import Path
+
 import torch
+from peft import PeftModel
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from peft import PeftModel
 
-LABELS = ["USED-FOR", "COMPARE", "PART-OF", "HYPONYM-OF", "FEATURE-OF", "CONJUNCTION", "EVALUATE-FOR"]
+LABELS = [
+    "USED-FOR",
+    "COMPARE",
+    "PART-OF",
+    "HYPONYM-OF",
+    "FEATURE-OF",
+    "CONJUNCTION",
+    "EVALUATE-FOR",
+]
+
 
 def compute_macro_f1(y_true, y_pred):
     f1s = []
@@ -21,11 +46,13 @@ def compute_macro_f1(y_true, y_pred):
         f1s.append(f1)
     return sum(f1s) / len(f1s)
 
+
 def main():
-    parser = argparse.ArgumentParser()
+    default_test = str(Path(__file__).resolve().parent.parent / "data" / "scierc_test.json")
+    parser = argparse.ArgumentParser(description="Evaluate Qwen2.5-7B / LoRA on SciERC")
     parser.add_argument("--base_model", default="/root/autodl-tmp/models/Qwen2.5-7B-Instruct")
     parser.add_argument("--lora_path", default=None)
-    parser.add_argument("--test_file", default="/root/autodl-tmp/llm-sci-assistant/data/scierc_test.json")
+    parser.add_argument("--test_file", default=default_test)
     parser.add_argument("--out_file", required=True)
     parser.add_argument("--batch_size", type=int, default=16)
     args = parser.parse_args()
@@ -41,7 +68,7 @@ def main():
         args.base_model, torch_dtype=torch.bfloat16, device_map="auto"
     )
     if args.lora_path:
-        print(f"加载 LoRA 权重: {args.lora_path}")
+        print(f"Loading LoRA adapter: {args.lora_path}")
         model = PeftModel.from_pretrained(model, args.lora_path)
     model.eval()
 
@@ -56,7 +83,7 @@ def main():
     t0 = time.time()
     preds_raw = []
     for i in tqdm(range(0, len(prompts), args.batch_size), desc="Evaluating"):
-        batch = prompts[i:i + args.batch_size]
+        batch = prompts[i : i + args.batch_size]
         inputs = tokenizer(batch, return_tensors="pt", padding=True, truncation=True, max_length=1024).to(model.device)
         with torch.no_grad():
             outputs = model.generate(
@@ -65,7 +92,7 @@ def main():
                 do_sample=False,
                 pad_token_id=tokenizer.pad_token_id,
             )
-        gen_ids = outputs[:, inputs["input_ids"].shape[1]:]
+        gen_ids = outputs[:, inputs["input_ids"].shape[1] :]
         preds_raw.extend(tokenizer.batch_decode(gen_ids, skip_special_tokens=True))
     elapsed = time.time() - t0
 
@@ -90,7 +117,7 @@ def main():
         if is_strict_json:
             strict_json_ok += 1
             pred_rel = str(parsed.get("relation", "")).strip().upper()
-            ent_ok = (parsed.get("head") == gold["head"] and parsed.get("tail") == gold["tail"])
+            ent_ok = parsed.get("head") == gold["head"] and parsed.get("tail") == gold["tail"]
             if ent_ok:
                 entity_exact_ok += 1
         else:
@@ -98,33 +125,38 @@ def main():
             ent_ok = False
 
         y_pred.append(pred_rel)
-        records.append({
-            "input": item["input"],
-            "gold": gold,
-            "pred_raw": raw_s,
-            "strict_json": is_strict_json,
-            "entity_exact": ent_ok,
-            "correct": (is_strict_json and pred_rel == gold["relation"] and ent_ok),
-        })
+        records.append(
+            {
+                "input": item["input"],
+                "gold": gold,
+                "pred_raw": raw_s,
+                "strict_json": is_strict_json,
+                "entity_exact": ent_ok,
+                "correct": bool(is_strict_json and pred_rel == gold["relation"] and ent_ok),
+            }
+        )
 
     n = len(test_data)
     acc = sum(1 for t, p in zip(y_true, y_pred) if t == p) / n
-    strict_end2end = sum(1 for r in records if r["correct"]) / n
+    strict_e2e = sum(1 for r in records if r["correct"]) / n
     macro_f1 = compute_macro_f1(y_true, y_pred)
 
-    os.makedirs(os.path.dirname(args.out_file), exist_ok=True)
+    out_dir = os.path.dirname(args.out_file)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
     with open(args.out_file, "w", encoding="utf-8") as f:
         for r in records:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
-    print("\n================ 评测结果（请截图/记录！）================")
-    print(f"样本总数: {n} | 总耗时: {elapsed:.1f}s")
-    print(f"JSON 严格合法率 (Strict JSON): {strict_json_ok / n * 100:.2f}%")
-    print(f"实体零幻觉率 (Entity Exact):   {entity_exact_ok / n * 100:.2f}%")
-    print(f"关系准确率 (Relation Acc):     {acc * 100:.2f}%")
-    print(f"关系 Macro-F1:                 {macro_f1 * 100:.2f}%")
-    print(f"端到端完全正确率 (Strict E2E): {strict_end2end * 100:.2f}%")
-    print("==========================================================")
+    print("\n================ Evaluation Results ================")
+    print(f"Samples: {n} | Wall Time: {elapsed:.1f}s")
+    print(f"Strict JSON Validity:   {strict_json_ok / n * 100:.2f}%")
+    print(f"Entity Exact Match:     {entity_exact_ok / n * 100:.2f}%")
+    print(f"Relation Accuracy:      {acc * 100:.2f}%")
+    print(f"Relation Macro-F1:      {macro_f1 * 100:.2f}%")
+    print(f"Strict End-to-End Acc:  {strict_e2e * 100:.2f}%")
+    print("====================================================")
+
 
 if __name__ == "__main__":
     main()

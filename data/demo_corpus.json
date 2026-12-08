@@ -1,0 +1,242 @@
+[
+  {
+    "id": "scierc-vt-01",
+    "topic": "Visual Tracking",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: In this paper, a novel [[ subspace learning method ]] to learn the << intrinsic object structure >> for robust visual object tracking is proposed.",
+    "output": "{\"head\": \"subspace learning method\", \"tail\": \"intrinsic object structure\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "scierc-vt-02",
+    "topic": "Visual Tracking",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Thirdly, the learned [[ intrinsic object structure ]] is integrated into a << particle-filter style tracker >> for non-rigid visual object tracking.",
+    "output": "{\"head\": \"intrinsic object structure\", \"tail\": \"particle-filter style tracker\", \"relation\": \"PART-OF\"}"
+  },
+  {
+    "id": "scierc-vt-03",
+    "topic": "Visual Tracking",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Experiments on visual object tracking show that the [[ particle-filter style tracker ]] performs much better than << baseline appearance trackers >> under severe occlusion.",
+    "output": "{\"head\": \"particle-filter style tracker\", \"tail\": \"baseline appearance trackers\", \"relation\": \"COMPARE\"}"
+  },
+  {
+    "id": "scierc-vt-04",
+    "topic": "Visual Tracking",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: We formulate state estimation as a [[ numerical optimization problem ]] applied to << visual object tracking >> across consecutive frames.",
+    "output": "{\"head\": \"numerical optimization problem\", \"tail\": \"visual object tracking\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "scierc-vt-05",
+    "topic": "Visual Tracking",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Classical state-space tracking employs the [[ Kalman filter ]] as a representative of linear << prediction techniques >>.",
+    "output": "{\"head\": \"Kalman filter\", \"tail\": \"prediction techniques\", \"relation\": \"HYPONYM-OF\"}"
+  },
+  {
+    "id": "scierc-vt-06",
+    "topic": "Visual Tracking",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Both the [[ particle-filter style tracker ]] and << Kalman filter >> rely on sequential Bayesian filtering for visual object tracking.",
+    "output": "{\"head\": \"particle-filter style tracker\", \"tail\": \"Kalman filter\", \"relation\": \"CONJUNCTION\"}"
+  },
+  {
+    "id": "scierc-vt-07",
+    "topic": "Visual Tracking",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: The [[ particle-filter style tracker ]] is designed specifically for real-time << visual object tracking >> in cluttered scenes.",
+    "output": "{\"head\": \"particle-filter style tracker\", \"tail\": \"visual object tracking\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "scierc-mt-01",
+    "topic": "Machine Translation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Standardized [[ evaluation techniques ]] are essential for benchmarking modern << machine translation systems >> across low-resource languages.",
+    "output": "{\"head\": \"evaluation techniques\", \"tail\": \"machine translation systems\", \"relation\": \"EVALUATE-FOR\"}"
+  },
+  {
+    "id": "scierc-mt-02",
+    "topic": "Machine Translation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: These automatic [[ evaluation techniques ]] are also used to inspect the << translation process >> at the phrase level.",
+    "output": "{\"head\": \"evaluation techniques\", \"tail\": \"translation process\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "scierc-mt-03",
+    "topic": "Machine Translation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: We adopt [[ BLEU score ]] as one of the widely used automatic << evaluation techniques >> for neural machine translation.",
+    "output": "{\"head\": \"BLEU score\", \"tail\": \"evaluation techniques\", \"relation\": \"HYPONYM-OF\"}"
+  },
+  {
+    "id": "scierc-mt-04",
+    "topic": "Machine Translation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: On WMT benchmarks, [[ Transformer architecture ]] achieves higher BLEU score than << RNN encoder-decoder >> in machine translation systems.",
+    "output": "{\"head\": \"Transformer architecture\", \"tail\": \"RNN encoder-decoder\", \"relation\": \"COMPARE\"}"
+  },
+  {
+    "id": "scierc-mt-05",
+    "topic": "Machine Translation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: The [[ multi-head self-attention ]] layer is a core building block of the << Transformer architecture >>.",
+    "output": "{\"head\": \"multi-head self-attention\", \"tail\": \"Transformer architecture\", \"relation\": \"PART-OF\"}"
+  },
+  {
+    "id": "scierc-mt-06",
+    "topic": "Machine Translation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: The [[ Transformer architecture ]] serves as the backbone for state-of-the-art << machine translation systems >>.",
+    "output": "{\"head\": \"Transformer architecture\", \"tail\": \"machine translation systems\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "scierc-sr-01",
+    "topic": "Speech Recognition",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: However, the [[ sound quality ]] of << NAM and electrolaryngeal speech >> suffers from lack of naturalness in speech recognition.",
+    "output": "{\"head\": \"sound quality\", \"tail\": \"NAM and electrolaryngeal speech\", \"relation\": \"FEATURE-OF\"}"
+  },
+  {
+    "id": "scierc-sr-02",
+    "topic": "Speech Recognition",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Conventional speech recognition jointly decodes using an [[ acoustic model ]] and a neural << language model >>.",
+    "output": "{\"head\": \"acoustic model\", \"tail\": \"language model\", \"relation\": \"CONJUNCTION\"}"
+  },
+  {
+    "id": "scierc-sr-03",
+    "topic": "Speech Recognition",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: A deep recurrent [[ acoustic model ]] is trained to map spectral frames for << automatic speech recognition >>.",
+    "output": "{\"head\": \"acoustic model\", \"tail\": \"automatic speech recognition\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "scierc-sr-04",
+    "topic": "Speech Recognition",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: We measure [[ word error rate ]] to quantify decoding accuracy on << automatic speech recognition >> benchmarks.",
+    "output": "{\"head\": \"word error rate\", \"tail\": \"automatic speech recognition\", \"relation\": \"EVALUATE-FOR\"}"
+  },
+  {
+    "id": "scierc-sr-05",
+    "topic": "Speech Recognition",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Voice conversion modules enhance [[ NAM and electrolaryngeal speech ]] before feeding into << automatic speech recognition >>.",
+    "output": "{\"head\": \"NAM and electrolaryngeal speech\", \"tail\": \"automatic speech recognition\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "scierc-seg-01",
+    "topic": "Semantic Segmentation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: We build a [[ feature pyramid network ]] to aggregate multi-scale semantics for << semantic segmentation >>.",
+    "output": "{\"head\": \"feature pyramid network\", \"tail\": \"semantic segmentation\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "scierc-seg-02",
+    "topic": "Semantic Segmentation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Dilated [[ atrous spatial pooling ]] is embedded inside the << feature pyramid network >> to capture global context.",
+    "output": "{\"head\": \"atrous spatial pooling\", \"tail\": \"feature pyramid network\", \"relation\": \"PART-OF\"}"
+  },
+  {
+    "id": "scierc-seg-03",
+    "topic": "Semantic Segmentation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: The proposed [[ feature pyramid network ]] outperforms standard << fully convolutional networks >> on dense street-scene segmentation.",
+    "output": "{\"head\": \"feature pyramid network\", \"tail\": \"fully convolutional networks\", \"relation\": \"COMPARE\"}"
+  },
+  {
+    "id": "scierc-seg-04",
+    "topic": "Semantic Segmentation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Pixel-level accuracy is reported with [[ mIoU ]] as the primary metric for << semantic segmentation >>.",
+    "output": "{\"head\": \"mIoU\", \"tail\": \"semantic segmentation\", \"relation\": \"EVALUATE-FOR\"}"
+  },
+  {
+    "id": "scierc-seg-05",
+    "topic": "Semantic Segmentation",
+    "source": "SciERC Benchmark",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Skip-connected [[ boundary sharpness ]] is a critical visual property of << semantic segmentation >> masks.",
+    "output": "{\"head\": \"boundary sharpness\", \"tail\": \"semantic segmentation\", \"relation\": \"FEATURE-OF\"}"
+  },
+  {
+    "id": "author-rs-01",
+    "topic": "Hyperspectral & Wind Speed",
+    "source": "Author Research Showcase",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: In this paper, we propose [[ MWC-Net ]] to achieve high-fidelity << hyperspectral image compression >> and reconstruction at ultra-low bitrates.",
+    "output": "{\"head\": \"MWC-Net\", \"tail\": \"hyperspectral image compression\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "author-rs-02",
+    "topic": "Hyperspectral & Wind Speed",
+    "source": "Author Research Showcase",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: The [[ multi-scale wavelet transform ]] module is integrated into << MWC-Net >> to preserve fine edge textures during hyperspectral image reconstruction.",
+    "output": "{\"head\": \"multi-scale wavelet transform\", \"tail\": \"MWC-Net\", \"relation\": \"PART-OF\"}"
+  },
+  {
+    "id": "author-rs-03",
+    "topic": "Hyperspectral & Wind Speed",
+    "source": "Author Research Showcase",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: At extreme compression ratios, [[ 3D spatial-spectral attention ]] acts as the core encoding component of << MWC-Net >>.",
+    "output": "{\"head\": \"3D spatial-spectral attention\", \"tail\": \"MWC-Net\", \"relation\": \"PART-OF\"}"
+  },
+  {
+    "id": "author-rs-04",
+    "topic": "Hyperspectral & Wind Speed",
+    "source": "Author Research Showcase",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Extensive experiments confirm that [[ MWC-Net ]] significantly outperforms << PCA+JPEG2000 >> on hyperspectral image compression benchmarks.",
+    "output": "{\"head\": \"MWC-Net\", \"tail\": \"PCA+JPEG2000\", \"relation\": \"COMPARE\"}"
+  },
+  {
+    "id": "author-rs-05",
+    "topic": "Hyperspectral & Wind Speed",
+    "source": "Author Research Showcase",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: We adopt [[ spectral angle mapper (SAM) ]] to evaluate spectral fidelity in << hyperspectral image compression >>.",
+    "output": "{\"head\": \"spectral angle mapper (SAM)\", \"tail\": \"hyperspectral image compression\", \"relation\": \"EVALUATE-FOR\"}"
+  },
+  {
+    "id": "author-rs-06",
+    "topic": "Hyperspectral & Wind Speed",
+    "source": "Author Research Showcase",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: A chaos-enhanced [[ improved escape algorithm ]] optimizes parameters of << TVF-EMD >> for multi-scale wind speed prediction.",
+    "output": "{\"head\": \"improved escape algorithm\", \"tail\": \"TVF-EMD\", \"relation\": \"USED-FOR\"}"
+  },
+  {
+    "id": "author-rs-07",
+    "topic": "Hyperspectral & Wind Speed",
+    "source": "Author Research Showcase",
+    "instruction": "You are a scientific literature relation extraction assistant. In the given scientific sentence, the head entity is marked with [[ ... ]] and the tail entity is marked with << ... >>. Classify the semantic relation from the head entity to the tail entity into EXACTLY ONE of the 7 types: USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. Strict rules: 1) Output ONLY a valid JSON object with keys \"head\", \"tail\", \"relation\"; 2) \"head\" and \"tail\" MUST exactly match the marked entities without hallucination; 3) Do NOT output any explanation or markdown code fences.",
+    "input": "Sentence: Decomposed [[ TVF-EMD ]] sub-series are modeled by heterogeneous XLSTM, LSTM, and ELM networks for << wind speed prediction >>.",
+    "output": "{\"head\": \"TVF-EMD\", \"tail\": \"wind speed prediction\", \"relation\": \"USED-FOR\"}"
+  }
+]

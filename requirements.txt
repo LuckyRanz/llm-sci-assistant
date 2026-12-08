@@ -1,0 +1,8 @@
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.7.0
+langgraph>=0.2.0
+rank-bm25>=0.2.2
+requests>=2.31.0
+pypdf>=4.0.0
+

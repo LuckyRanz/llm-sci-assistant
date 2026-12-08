@@ -1,0 +1,505 @@
+{
+  "packs": [
+    {
+      "id": "llm_agent",
+      "name": "大模型微调、推理加速与科研 Agent",
+      "short": "大模型与 Agent (5篇)",
+      "desc": "涵盖 LoRA、QLoRA、vLLM、SciERC 与 PaperQA2 五篇经典论文，适合演示综述写作与创新点挖掘",
+      "domain": "LLM / AI Infra / Scientific Agent"
+    },
+    {
+      "id": "wind",
+      "name": "多尺度风速与时间序列预测",
+      "short": "时序与风速预测 (4篇)",
+      "desc": "收录 PatchTST、iTransformer、xLSTM 与作者 SCI 一作 TVF-EMD 多尺度风速预测框架",
+      "domain": "Time Series / Wind Speed Forecasting"
+    },
+    {
+      "id": "hsi",
+      "name": "高光谱图像压缩与重建",
+      "short": "高光谱压缩 (4篇)",
+      "desc": "覆盖传统 PCA+JPEG2000、星载 CCSDS 123 标准、压缩感知基线与 MWC-Net 小波空谱重建",
+      "domain": "Hyperspectral Image Compression"
+    }
+  ],
+  "papers": [
+    {
+      "id": "p-lora-2022",
+      "pack": "llm_agent",
+      "selected": true,
+      "source_type": "starter",
+      "title": "LoRA: Low-Rank Adaptation of Large Language Models",
+      "title_zh": "大语言模型的低秩自适应微调（LoRA）",
+      "authors": "Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, Weizhu Chen",
+      "year": 2022,
+      "venue": "ICLR 2022",
+      "arxiv_id": "2106.09685",
+      "url": "https://arxiv.org/abs/2106.09685",
+      "tags": ["参数高效微调", "低秩分解", "零推理开销"],
+      "abstract": "An important paradigm of natural language processing consists of large-scale pre-training on general domain data and adaptation to particular tasks or domains. As we pre-train larger models, full fine-tuning becomes less feasible due to huge memory and storage costs. We propose Low-Rank Adaptation, or LoRA, which freezes the pre-trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable parameters for downstream tasks. When deployed in production, LoRA matrices can be merged directly with the frozen weights, introducing no additional inference latency compared to a fully fine-tuned model.",
+      "zh_summary": "冻结大模型原有权重，只在旁边外挂两个极小的低秩矩阵来训练，把可训练参数量压低数个数量级；上线前可把小矩阵合并回主权重，实现零额外推理延迟。",
+      "problem": "大模型参数量巨大，每适配一个下游任务就全参数微调并保存一份完整模型，显存、算力和存储成本过高；而传统的 Adapter 串行插层会拖慢线上推理速度。",
+      "method": "假设微调过程中的权重更新 ΔW 具有低“内在秩”，将其分解为两个小矩阵 B·A（rank r 远小于隐层维度），训练时冻结原权重 W，部署时离线计算 W' = W + (α/r)BA 合并。",
+      "modules": ["Low-Rank Decomposition (B·A)", "Frozen Backbone", "Offline Weight Merging"],
+      "datasets": "GLUE, WikiSQL, MNLI, SAMSum, E2E NLG Challenge",
+      "metrics": "在 RoBERTa / DeBERTa / GPT-2 / GPT-3 175B 上以极少可训练参数达到与全参数微调持平或更优的精度，且合并后无额外推理延迟。",
+      "strengths": [
+        "大幅降低训练显存与多任务模型切换存储开销",
+        "支持离线权重合并，彻底消除线上推理旁路延迟",
+        "与现有 Transformer 架构无缝兼容、易于复现"
+      ],
+      "limitations": [
+        "未合并直接在线挂载（如多租户动态切换不同 LoRA）时，会引入额外旁路小算子与延迟开销",
+        "秩 r 与目标层（仅 q/v 还是全线性层含 MLP）依赖经验调参，不同任务最优配置差异大",
+        "对需要注入海量全新事实知识或大幅改变底层分布的任务，表达上限仍弱于全参数训练"
+      ],
+      "future_work": "探索自适应动态秩分配、多任务 LoRA 批处理高效算子，以及与量化压缩结合。",
+      "triples": [
+        {"head": "LoRA", "relation": "USED-FOR", "tail": "parameter-efficient LLM fine-tuning"},
+        {"head": "low-rank decomposition matrices", "relation": "PART-OF", "tail": "LoRA"},
+        {"head": "LoRA", "relation": "COMPARE", "tail": "full fine-tuning"}
+      ],
+      "bibtex": "@inproceedings{hu2022lora,\n  title={LoRA: Low-Rank Adaptation of Large Language Models},\n  author={Hu, Edward J and Shen, Yelong and Wallis, Phillip and Allen-Zhu, Zeyuan and Li, Yuanzhi and Wang, Shean and Wang, Lu and Chen, Weizhu},\n  booktitle={International Conference on Learning Representations (ICLR)},\n  year={2022},\n  eprint={2106.09685}\n}"
+    },
+    {
+      "id": "p-qlora-2023",
+      "pack": "llm_agent",
+      "selected": true,
+      "source_type": "starter",
+      "title": "QLoRA: Efficient Finetuning of Quantized LLMs",
+      "title_zh": "量化大语言模型的高效微调（QLoRA）",
+      "authors": "Tim Dettmers, Artidoro Pagnoni, Ari Holtzman, Luke Zettlemoyer",
+      "year": 2023,
+      "venue": "NeurIPS 2023",
+      "arxiv_id": "2305.14314",
+      "url": "https://arxiv.org/abs/2305.14314",
+      "tags": ["4-bit 量化", "NF4", "全线性层 LoRA"],
+      "abstract": "We present QLoRA, an efficient finetuning approach that reduces memory usage enough to finetune a 65B parameter model on a single 48GB GPU while preserving full 16-bit finetuning task performance. QLoRA backpropagates gradients through a frozen, 4-bit quantized pretrained language model into Low Rank Adapters (LoRA). Our innovations include 4-bit NormalFloat (NF4), a theoretically optimal quantization data type for normally distributed weights, Double Quantization to reduce quantization constant overhead, and Paged Optimizers to manage memory spikes. Ablations further show that applying LoRA adapters to all linear transformer blocks (including MLP layers) is critical to match 16-bit performance.",
+      "zh_summary": "把冻结的大模型底座压成 4-bit (NF4) 再挂 LoRA 训练，配双重量化与分页优化器，大幅压低显存门槛；并经消融证明：只在注意力层加 LoRA 不够，必须覆盖全部线性层（含 MLP）。",
+      "problem": "即便使用常规 16-bit LoRA，微调 33B/65B 以上大模型仍需多张昂贵显卡，普通实验室单卡会直接爆显存（OOM）。",
+      "method": "提出贴合正态分布的 4-bit NormalFloat (NF4) 量化格式 + 双重量化（量化缩放因子本身）+ Paged Optimizers（显存峰值时暂存 CPU 内存）；前反向计算时临时反量化回 BF16。",
+      "modules": ["4-bit NormalFloat (NF4)", "Double Quantization", "Paged Optimizers", "All-Linear LoRA Target"],
+      "datasets": "OASST1, Alpaca, FLAN v2, MMLU, Vicuna Benchmark",
+      "metrics": "单张 48GB GPU 即可微调 65B 模型，在 MMLU 等基准上几乎追平 16-bit 全精度微调；证明全线性层 LoRA 显著优于仅 q/v 方案。",
+      "strengths": [
+        "底座显存占用大幅下降，极低硬件门槛即可微调超大模型",
+        "系统消融证实覆盖 MLP 全线性层对性能至关重要",
+        "NF4 数据类型契合神经网络权重分布，量化损失小"
+      ],
+      "limitations": [
+        "训练每一步都需实时将 4-bit 权重反量化回 BF16，导致训练速度明显慢于 BF16 LoRA",
+        "在显存本就充裕的场景（如 24GB 4090 微调 7B）下反而得不偿失",
+        "将适配量化底座的 LoRA 直接合并回原始 FP16/BF16 权重时，可能产生轻微量化失配误差"
+      ],
+      "future_work": "优化低比特反量化融合算子以缩小训练吞吐差距，并研究量化感知合并策略。",
+      "triples": [
+        {"head": "QLoRA", "relation": "USED-FOR", "tail": "low-memory LLM fine-tuning"},
+        {"head": "4-bit NormalFloat (NF4)", "relation": "PART-OF", "tail": "QLoRA"},
+        {"head": "QLoRA", "relation": "COMPARE", "tail": "LoRA"}
+      ],
+      "bibtex": "@inproceedings{dettmers2023qlora,\n  title={QLoRA: Efficient Finetuning of Quantized LLMs},\n  author={Dettmers, Tim and Pagnoni, Artidoro and Holtzman, Ari and Zettlemoyer, Luke},\n  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},\n  year={2023},\n  eprint={2305.14314}\n}"
+    },
+    {
+      "id": "p-vllm-2023",
+      "pack": "llm_agent",
+      "selected": true,
+      "source_type": "starter",
+      "title": "Efficient Memory Management for Large Language Model Serving with PagedAttention",
+      "title_zh": "基于分页注意力（PagedAttention）的高效大模型推理引擎 vLLM",
+      "authors": "Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, Ion Stoica",
+      "year": 2023,
+      "venue": "SOSP 2023",
+      "arxiv_id": "2309.06180",
+      "url": "https://arxiv.org/abs/2309.06180",
+      "tags": ["推理加速", "PagedAttention", "KV Cache"],
+      "abstract": "High throughput serving of large language models requires batching sufficiently many requests at a time. However, existing systems struggle because the key-value cache (KV cache) memory for each request is huge and grows and shrinks dynamically, causing severe internal and external fragmentation when managed contiguously. We propose PagedAttention, an attention algorithm inspired by the classical virtual memory and paging techniques in operating systems. On top of it, we build vLLM, an LLM serving system that achieves near-zero waste in KV cache memory and enables flexible sharing of KV cache within and across requests, combined with continuous batching for high throughput.",
+      "zh_summary": "借鉴操作系统的虚拟内存分页思想，提出 PagedAttention 与 vLLM 引擎，彻底消灭 KV Cache 显存碎片并结合连续批处理，让多人同时提问时的吞吐量大幅暴涨。",
+      "problem": "传统推理框架为每条请求的 KV Cache 预先分配一大块连续显存，导致严重的内外部碎片浪费，单卡同时能服务的并发请求数非常有限。",
+      "method": "将每个序列的 KV Cache 切分成固定大小的 Block（页），允许在物理显存中非连续存放并通过页表动态映射；同时支持前缀共享（Copy-on-Write）与 iteration-level 连续批处理。",
+      "modules": ["PagedAttention", "KV Cache Block Table", "Continuous Batching", "Prefix Caching"],
+      "datasets": "ShareGPT, Alpaca (LlaMA / OPT serving traces)",
+      "metrics": "在同等延迟下相比传统推理系统大幅提升高并发吞吐量，将 KV Cache 显存浪费压低至接近零。",
+      "strengths": [
+        "极大提升高并发场景的 GPU 利用率与每秒吐字吞吐",
+        "支持长上下文与多请求共享系统提示词前缀",
+        "提供标准 OpenAI 兼容 API，工程落地成熟"
+      ],
+      "limitations": [
+        "单请求低并发下主要受模型权重访存带宽限制，仅靠分页调度提速有限（需配合 FP8/INT4 权重量化）",
+        "底层 CUDA / JIT 采样算子（如 FlashInfer）对驱动和 CUDA 版本敏感，跨环境部署易出现编译冲突",
+        "极端长输出并发突增时仍可能发生 KV Cache 抢占（Preemption/Swap）导致 P99 尾延迟抖动"
+      ],
+      "future_work": "结合硬件原生 FP8 量化、Prefill-Decode 分离部署与投机解码进一步降低尾延迟。",
+      "triples": [
+        {"head": "PagedAttention", "relation": "PART-OF", "tail": "vLLM"},
+        {"head": "vLLM", "relation": "USED-FOR", "tail": "high-throughput LLM serving"},
+        {"head": "Continuous Batching", "relation": "CONJUNCTION", "tail": "PagedAttention"}
+      ],
+      "bibtex": "@inproceedings{kwon2023vllm,\n  title={Efficient Memory Management for Large Language Model Serving with PagedAttention},\n  author={Kwon, Woosuk and Li, Zhuohan and Zhuang, Siyuan and Sheng, Ying and Zheng, Lianmin and Yu, Cody Hao and Gonzalez, Joseph E and Zhang, Hao and Stoica, Ion},\n  booktitle={ACM Symposium on Operating Systems Principles (SOSP)},\n  year={2023},\n  eprint={2309.06180}\n}"
+    },
+    {
+      "id": "p-scierc-2018",
+      "pack": "llm_agent",
+      "selected": true,
+      "source_type": "starter",
+      "title": "Multi-Task Identification of Entities, Relations, and Coreference for Scientific Knowledge Graph Construction",
+      "title_zh": "面向科研知识图谱构建的实体、关系与共指数据集及多任务框架（SciERC）",
+      "authors": "Yi Luan, Luheng He, Mari Ostendorf, Hannaneh Hajishirzi",
+      "year": 2018,
+      "venue": "EMNLP 2018",
+      "arxiv_id": "1808.09602",
+      "url": "https://arxiv.org/abs/1808.09602",
+      "tags": ["科研信息抽取", "知识图谱", "评测基准"],
+      "abstract": "We develop a unified framework (SciIE) for identifying entities, relations, and coreference clusters in scientific articles, and introduce SciERC, a dataset of 500 AI paper abstracts annotated with 6 scientific entity types and 7 semantic relation types (USED-FOR, FEATURE-OF, HYPONYM-OF, PART-OF, COMPARE, CONJUNCTION, EVALUATE-FOR). We demonstrate that joint multi-task modeling with scientific domain embeddings enables automated construction of scientific knowledge graphs across literature.",
+      "zh_summary": "构建了经典的 ACL/EMNLP 科研文献信息抽取基准数据集 SciERC，定义了 7 类学术逻辑关系（用于、对比、组成、属于、特征、并列、评测），用于把论文摘要变成结构化知识图谱。",
+      "problem": "通用领域信息抽取（人物/地点/机构）无法表达论文里的学术逻辑；科研文献长难句多、术语专业且跨句指代频繁，缺乏高质量标注基准。",
+      "method": "人工精标 500 篇 AI 顶会论文摘要（覆盖 6 类实体与 7 类有向/对称关系），并采用基于 Span 枚举的共享表示多任务网络联合预测实体、关系与共指。",
+      "modules": ["7-Class Scientific Relation Ontology", "Span-based Representation", "Multi-Task Joint Extraction"],
+      "datasets": "SciERC (500 AI paper abstracts; standard relation split: 3,219 train / 455 val / 974 test)",
+      "metrics": "成为科研知识图谱与垂直大模型关系抽取最常用的公开评测基准之一（常以 Macro-F1 / Micro-F1 评估）。",
+      "strengths": [
+        "7 类学术关系本体清晰、通用性强，覆盖方法/对比/组件/指标等核心科研语义",
+        "标注规范严格，适合作为领域大模型微调与防幻觉评测的客观试金石"
+      ],
+      "limitations": [
+        "仅停留在单句/摘要级别标注，不包含整篇论文的实验表格、公式与方法局限性段落",
+        "7 类关系样本分布严重不均衡（USED-FOR 占比高，FEATURE-OF / EVALUATE-FOR 等少数类偏少）",
+        "语料以早期 AI/NLP 论文为主，直接迁移到遥感、能源、生物等新学科时存在领域偏移"
+      ],
+      "future_work": "扩展到全文级、跨文档多篇论文对比关系抽取，并与大模型防幻觉护栏结合。",
+      "triples": [
+        {"head": "SciERC", "relation": "EVALUATE-FOR", "tail": "scientific relation extraction"},
+        {"head": "7-class relation ontology", "relation": "PART-OF", "tail": "SciERC"},
+        {"head": "scientific relation extraction", "relation": "USED-FOR", "tail": "scientific knowledge graph construction"}
+      ],
+      "bibtex": "@inproceedings{luan2018scierc,\n  title={Multi-Task Identification of Entities, Relations, and Coreference for Scientific Knowledge Graph Construction},\n  author={Luan, Yi and He, Luheng and Ostendorf, Mari and Hajishirzi, Hannaneh},\n  booktitle={Conference on Empirical Methods in Natural Language Processing (EMNLP)},\n  year={2018},\n  eprint={1808.09602}\n}"
+    },
+    {
+      "id": "p-paperqa2-2024",
+      "pack": "llm_agent",
+      "selected": true,
+      "source_type": "starter",
+      "title": "Language Agents Achieve Superhuman Synthesis of Scientific Knowledge (PaperQA2)",
+      "title_zh": "带严格引用的科研文献检索与综合智能体（PaperQA2）",
+      "authors": "Michael D. Skarlinski, Sam Cox, Jon M. Laurent, James D. Braza, Michaela Hinks, Michael J. Hammerling, Manvitha Ponnapati, Samuel G. Rodriques, Andrew D. White",
+      "year": 2024,
+      "venue": "arXiv 2024 (FutureHouse)",
+      "arxiv_id": "2409.13740",
+      "url": "https://arxiv.org/abs/2409.13740",
+      "tags": ["科研 Agent", "严格引用 RAG", "矛盾检测"],
+      "abstract": "Answering nuanced scientific questions requires searching across full-text papers, gathering relevant evidence, resolving contradictions, and writing grounded answers with accurate citations. We introduce PaperQA2, an agentic RAG system that decouples literature search, evidence gathering with contextual re-ranking and summarization (RCS), and final citation-grounded answer generation. PaperQA2 achieves high accuracy and low hallucination rates on scientific QA and automated contradiction detection across large paper collections.",
+      "zh_summary": "把科研文献问答拆成“多轮检索 → 证据重排与提炼 → 带严格引用的答案撰写”智能体流程，强调每句结论都必须锚定到论文原文片段，并能检测文献间矛盾。",
+      "problem": "普通 RAG 一次性切块检索容易漏掉关键实验细节，且大模型生成综述时容易出现“张冠李戴”的虚假引用或无视不同论文间的冲突结论。",
+      "method": "通过 Agent 自主循环调用 Search / Gather Evidence / Generate Answer 工具；在证据阶段先做上下文相关度重排与摘要（RCS），再基于保留证据生成带行内引用的回答。",
+      "modules": ["Iterative Paper Search", "Ranking & Contextual Summarization (RCS)", "Citation-Grounded Synthesis", "Contradiction Checking"],
+      "datasets": "LitQA2, PubQA, WikiCrow scientific synthesis evaluations",
+      "metrics": "在多项科研问答与文献综述基准上达到甚至超过人类博士基线，显著降低无依据引用。",
+      "strengths": [
+        "每条结论强制附带可核验的论文出处，极大缓解科研写作中的引用幻觉",
+        "支持多轮迭代查证与跨论文矛盾检测，比单轮问答更贴近人类读论文过程"
+      ],
+      "limitations": [
+        "全程高频调用昂贵的闭源前沿大模型（每问一次需多次 LLM 调用），推理成本高、响应耗时较长",
+        "缺少轻量级的本地垂直微调专家小模型来分担结构化实体/关系抽取等高频子任务",
+        "原生以命令行和 Python 库为主，缺少面向普通科研人员的可视化交互界面与对比矩阵"
+      ],
+      "future_work": "采用“大模型综合规划 + 本地微调专家小模型精准抽取”的大小模型协同架构，兼顾质量、速度与成本。",
+      "triples": [
+        {"head": "PaperQA2", "relation": "USED-FOR", "tail": "citation-grounded literature synthesis"},
+        {"head": "contextual re-ranking", "relation": "PART-OF", "tail": "PaperQA2"},
+        {"head": "PaperQA2", "relation": "COMPARE", "tail": "vanilla single-shot RAG"}
+      ],
+      "bibtex": "@article{skarlinski2024paperqa2,\n  title={Language Agents Achieve Superhuman Synthesis of Scientific Knowledge},\n  author={Skarlinski, Michael D and Cox, Sam and Laurent, Jon M and Braza, James D and Hinks, Michaela and Hammerling, Michael J and Ponnapati, Manvitha and Rodriques, Samuel G and White, Andrew D},\n  journal={arXiv preprint arXiv:2409.13740},\n  year={2024}\n}"
+    },
+    {
+      "id": "p-patchtst-2023",
+      "pack": "wind",
+      "selected": true,
+      "source_type": "starter",
+      "title": "A Time Series is Worth 64 Words: Long-term Forecasting with Transformers (PatchTST)",
+      "title_zh": "基于分块与通道独立的时序预测 Transformer（PatchTST）",
+      "authors": "Yuqi Nie, Nam H. Nguyen, Phanwadee Sinthong, Jayant Kalagnanam",
+      "year": 2023,
+      "venue": "ICLR 2023",
+      "arxiv_id": "2211.14730",
+      "url": "https://arxiv.org/abs/2211.14730",
+      "tags": ["时序预测", "Patch 分块", "通道独立"],
+      "abstract": "We propose an effective design of Transformer-based models for time series forecasting tasks by introducing two key components: segmentation of time series into subseries-level patches which are served as input tokens to Transformer, and channel-independence where each channel contains a single univariate time series that shares the same embedding and Transformer weights across all the series. Patching preserves local semantic information and dramatically reduces attention computation for longer look-back windows.",
+      "zh_summary": "像 ViT 切图像一样把时间序列切成小片段（Patch）输入 Transformer，并让各变量通道独立建模，既留住局部波形语义，又大幅降低长序列计算量。",
+      "problem": "传统点级（point-wise）Transformer 把单个时间步当词元，缺乏局部形态信息，且长窗口下自注意力复杂度呈平方级增长、容易过拟合。",
+      "method": "将一维时序按步长切分为重叠子序列 Patch；多变量采用通道独立（Channel Independence）共享骨干权重。",
+      "modules": ["Subseries Patching", "Channel-Independence", "RevIN Normalization"],
+      "datasets": "Weather, Traffic, Electricity, ETT (ETTh1/h2, ETTm1/m2)",
+      "metrics": "在多个长时序预测基准上显著降低 MSE/MAE，并支持更长的历史回顾窗口。",
+      "strengths": [
+        "结构简洁高效，显著优于早期点级时序 Transformer",
+        "支持长历史窗口输入与自监督掩码预训练"
+      ],
+      "limitations": [
+        "通道独立假设忽略了多气象变量（如温度、气压、风向与风速）之间的显式跨变量耦合",
+        "面对非平稳、剧烈突变的短时高频风速阵风时，单一频率建模易出现滞后与平滑效应"
+      ],
+      "future_work": "结合信号自适应分频分解或显式跨变量注意力，提升强波动非平稳序列的多步精度。",
+      "triples": [
+        {"head": "PatchTST", "relation": "USED-FOR", "tail": "long-term time series forecasting"},
+        {"head": "subseries patching", "relation": "PART-OF", "tail": "PatchTST"},
+        {"head": "PatchTST", "relation": "COMPARE", "tail": "point-wise Transformer"}
+      ],
+      "bibtex": "@inproceedings{nie2023patchtst,\n  title={A Time Series is Worth 64 Words: Long-term Forecasting with Transformers},\n  author={Nie, Yuqi and Nguyen, Nam H and Sinthong, Phanwadee and Kalagnanam, Jayant},\n  booktitle={International Conference on Learning Representations (ICLR)},\n  year={2023},\n  eprint={2211.14730}\n}"
+    },
+    {
+      "id": "p-itransformer-2024",
+      "pack": "wind",
+      "selected": true,
+      "source_type": "starter",
+      "title": "iTransformer: Inverted Transformers Are Effective for Time Series Forecasting",
+      "title_zh": "倒置维度的多变量时序预测模型（iTransformer）",
+      "authors": "Yong Liu, Tengge Hu, Haoran Zhang, Haixu Wu, Shiyu Wang, Lintao Ma, Mingsheng Long",
+      "year": 2024,
+      "venue": "ICLR 2024",
+      "arxiv_id": "2310.06625",
+      "url": "https://arxiv.org/abs/2310.06625",
+      "tags": ["多变量时序", "倒置注意力", "跨变量关联"],
+      "abstract": "Instead of modifying internal Transformer blocks, we invert the duties of attention and feed-forward networks. Specifically, the whole time series of each variate is embedded independently into a variate token, upon which the attention mechanism captures multivariate correlations, while the feed-forward network learns nonlinear temporal representations for each token.",
+      "zh_summary": "不魔改 Transformer 内部结构，而是把“时间轴”和“变量轴”对调：用注意力专门算不同变量（如气压、风向、风速）之间的相关性，用 MLP 提取单变量时间规律。",
+      "problem": "把同一时刻多个物理量硬拼成一个 token 会丢失变量各自的物理尺度与延迟特性，导致注意力难以学到真实的多变量相关。",
+      "method": "将每个变量的整段历史序列映射为一个 Variate Token；自注意力层跨变量交互，前馈网络（FFN）在时间维度编码序列特征。",
+      "modules": ["Inverted Variate Embedding", "Multivariate Self-Attention", "Temporal FFN"],
+      "datasets": "Weather, Traffic, Electricity, Solar-Energy, PEMS, ETT",
+      "metrics": "在多变量高维数据集上取得领先预测精度，且对任意回顾长度扩展性好。",
+      "strengths": [
+        "显式建模多变量间的物理耦合关系（如气象要素与风速）",
+        "当变量数较少时计算开销极低、泛化能力强"
+      ],
+      "limitations": [
+        "当输入为单变量序列（如仅历史风速）时，跨变量注意力退化失效",
+        "直接用全局线性投影编码整段序列，对局部高频瞬态突变（如阵风尖峰）不够敏感"
+      ],
+      "future_work": "先通过模态分解把单变量拆成多频段分量作为“伪多变量通道”，再用倒置注意力建模跨频段耦合。",
+      "triples": [
+        {"head": "iTransformer", "relation": "USED-FOR", "tail": "multivariate time series forecasting"},
+        {"head": "variate-level attention", "relation": "PART-OF", "tail": "iTransformer"},
+        {"head": "iTransformer", "relation": "COMPARE", "tail": "PatchTST"}
+      ],
+      "bibtex": "@inproceedings{liu2024itransformer,\n  title={iTransformer: Inverted Transformers Are Effective for Time Series Forecasting},\n  author={Liu, Yong and Hu, Tengge and Zhang, Haoran and Wu, Haixu and Wang, Shiyu and Ma, Lintao and Long, Mingsheng},\n  booktitle={International Conference on Learning Representations (ICLR)},\n  year={2024},\n  eprint={2310.06625}\n}"
+    },
+    {
+      "id": "p-xlstm-2024",
+      "pack": "wind",
+      "selected": true,
+      "source_type": "starter",
+      "title": "xLSTM: Extended Long Short-Term Memory",
+      "title_zh": "扩展长短期记忆网络（xLSTM）",
+      "authors": "Maximilian Beck, Korbinian Pöppel, Markus Spanring, Andreas Auer, Oleksandra Prudnikova, Michael Kopp, Günter Klambauer, Johannes Brandstetter, Sepp Hochreiter",
+      "year": 2024,
+      "venue": "NeurIPS 2024",
+      "arxiv_id": "2405.04517",
+      "url": "https://arxiv.org/abs/2405.04517",
+      "tags": ["循环神经网络", "指数门控", "矩阵记忆"],
+      "abstract": "LSTM networks suffered from inability to revise storage decisions, limited scalar memory capacity, and lack of parallelizability. We introduce Extended LSTM (xLSTM) combining exponential gating with normalization and stabilization, alongside two new memory structures: sLSTM with scalar memory and memory mixing, and mLSTM with matrix memory and covariance update rules that is fully parallelizable.",
+      "zh_summary": "LSTM 原作者团队的全面升级版：引入指数门控与矩阵记忆（mLSTM/sLSTM），解决传统 LSTM 记不住长依赖、难改写记忆和无法并行训练的三大瓶颈。",
+      "problem": "传统 LSTM 只有标量记忆单元且采用 Sigmoid 门控，长序列下信息覆盖与修改困难，难以与 Transformer 竞争。",
+      "method": "提出 sLSTM（带记忆混合的指数门控标量记忆）与 mLSTM（可完全并行的协方差更新矩阵记忆），以残差块形式堆叠。",
+      "modules": ["Exponential Gating", "sLSTM Block", "mLSTM Matrix Memory"],
+      "datasets": "Language modeling, long-range sequence benchmarks, time series tasks",
+      "metrics": "在长距离序列建模上与 Transformer / State-Space Models 具备竞争力，同时保持线性推理复杂度。",
+      "strengths": [
+        "指数门控对序列中的突跳与状态切换更敏感",
+        "推理阶段复杂度线性，适合实时滚动预测部署"
+      ],
+      "limitations": [
+        "单一 xLSTM 直接拟合含强噪声、多周期叠加的原始风速序列时，高低频特征相互干扰，多步预测误差累积明显",
+        "超参数与归一化稳定性在中小规模实测工业数据集上需要精细调节"
+      ],
+      "future_work": "将 xLSTM 与自适应信号分解结合，专门负责波动最剧烈的高频分量建模。",
+      "triples": [
+        {"head": "xLSTM", "relation": "USED-FOR", "tail": "long-range sequence modeling"},
+        {"head": "exponential gating", "relation": "PART-OF", "tail": "xLSTM"},
+        {"head": "xLSTM", "relation": "COMPARE", "tail": "standard LSTM"}
+      ],
+      "bibtex": "@inproceedings{beck2024xlstm,\n  title={xLSTM: Extended Long Short-Term Memory},\n  author={Beck, Maximilian and P{\\\"o}ppel, Korbinian and Spanring, Markus and Auer, Andreas and Prudnikova, Oleksandra and Kopp, Michael and Klambauer, G{\\\"u}nter and Brandstetter, Johannes and Hochreiter, Sepp},\n  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},\n  year={2024},\n  eprint={2405.04517}\n}"
+    },
+    {
+      "id": "p-tvfemd-wu-2026",
+      "pack": "wind",
+      "selected": true,
+      "source_type": "starter",
+      "title": "Multi-scale wind speed prediction model based on improved escape algorithm for optimizing time-varying filtering empirical modal decomposition",
+      "title_zh": "基于改进逃逸算法优化 TVF-EMD 的多尺度分频异构风速预测模型（作者一作 SCI）",
+      "authors": "Qian Wu et al.",
+      "year": 2026,
+      "venue": "Scientific Reports (SCI II区, IF: 4.90)",
+      "arxiv_id": "",
+      "url": "",
+      "tags": ["作者一作", "TVF-EMD 分解", "分频异构建模"],
+      "abstract": "Short-term wind speed sequences exhibit severe volatility and multi-step rolling forecasting suffers from rapid error accumulation. We construct a multi-scale prediction framework combining chaos-enhanced escape algorithm parameter optimization for time-varying filtering empirical mode decomposition (TVF-EMD) with frequency-specific heterogeneous modeling. The raw wind speed series is adaptively decomposed into high-, medium-, and low-frequency components, which are respectively modeled by xLSTM, LSTM, and Extreme Learning Machine (ELM) before additive reconstruction.",
+      "zh_summary": "作者本人 SCI 一作代表作：用混沌映射改进逃逸算法自动寻找 TVF-EMD 分解最优参数，把风速拆成高/中/低频后，分别用 xLSTM、LSTM、ELM 针对性预测再叠加重构。",
+      "problem": "风速序列短时波动剧烈、多步滚动预测误差迅速累积；且传统 TVF-EMD 依赖人工经验调参，极易陷入局部最优。",
+      "method": "① 引入混沌映射改进逃逸算法全局优化 TVF-EMD 关键参数；② 自适应分解为高、中、低频分量；③ 异构匹配：高频用 xLSTM、中频用 LSTM、低频趋势用 ELM，最后叠加重构。",
+      "modules": ["Chaotic Escape Algorithm", "TVF-EMD Decomposition", "Heterogeneous xLSTM+LSTM+ELM"],
+      "datasets": "新疆某风电场实测风速数据（单步与 15 步多步预测）",
+      "metrics": "相比单一 xLSTM 基线：单步 MAE 0.7298 → 0.5109（-30.0%）；15 步决定系数 R² 0.4640 → 0.7685（+0.3045）。",
+      "strengths": [
+        "按频段复杂度分配不同容量模型，兼顾高频非线性拟合与低频计算效率",
+        "避免 TVF-EMD 人工调参主观性，多步滚动预测稳定性大幅提升"
+      ],
+      "limitations": [
+        "分频后各子模型独立预测、简单叠加，尚未显式建模不同频段之间或外部气象要素的跨通道交互",
+        "目前以点预测为主，缺少面向电网调度的概率置信区间与极端天气不确定性量化",
+        "在线实时部署时需严格防止模态分解使用未来窗口数据（边界效应 / 因果分解）"
+      ],
+      "future_work": "引入严格因果滚动分解防止边界泄露，结合 iTransformer 跨频段交互与概率区间预测。",
+      "triples": [
+        {"head": "improved escape algorithm", "relation": "USED-FOR", "tail": "TVF-EMD optimization"},
+        {"head": "TVF-EMD", "relation": "USED-FOR", "tail": "multi-scale wind speed prediction"},
+        {"head": "heterogeneous xLSTM+LSTM+ELM", "relation": "COMPARE", "tail": "single xLSTM baseline"}
+      ],
+      "bibtex": "@article{wu2026tvfemd,\n  title={Multi-scale wind speed prediction model based on improved escape algorithm for optimizing time-varying filtering empirical modal decomposition},\n  author={Wu, Qian and others},\n  journal={Scientific Reports},\n  year={2026}\n}"
+    },
+    {
+      "id": "p-pca-jp2k-2007",
+      "pack": "hsi",
+      "selected": true,
+      "source_type": "starter",
+      "title": "Hyperspectral Image Compression Using JPEG2000 and Principal Component Analysis",
+      "title_zh": "基于主成分分析与 JPEG2000 的经典高光谱图像压缩",
+      "authors": "Qian Du, James E. Fowler",
+      "year": 2007,
+      "venue": "IEEE GRSL (经典基线)",
+      "arxiv_id": "",
+      "url": "",
+      "tags": ["经典基线", "PCA 去相关", "JPEG2000"],
+      "abstract": "Hyperspectral imagery contains hundreds of contiguous spectral bands resulting in massive storage and transmission volumes. We combine Principal Component Analysis (PCA) for spectral decorrelation with JPEG2000 (2D discrete wavelet transform and EBCOT coding) for spatial compression, establishing a widely used transform-coding baseline for lossy hyperspectral compression.",
+      "zh_summary": "高光谱压缩领域最经典的传统基线：先用 PCA 去除数百个波段之间的线性冗余，再用 JPEG2000 压缩空间图像。",
+      "problem": "高光谱遥感图像包含上百个连续光谱波段，星地传输带宽严重受限。",
+      "method": "光谱维执行 PCA 主成分变换并保留主要分量，空间维采用 JPEG2000 小波编码与码率分配。",
+      "modules": ["Spectral PCA", "JPEG2000 2D Wavelet Coding"],
+      "datasets": "AVIRIS hyperspectral scenes",
+      "metrics": "中高码率下重建稳定，但在 ~1%~2% 极低压缩率下空间纹理模糊且光谱角误差（SAM）明显升高。",
+      "strengths": [
+        "原理清晰、无需训练数据、可解释性强",
+        "学术界公认的标准传统对比基线"
+      ],
+      "limitations": [
+        "PCA 仅能消除线性光谱相关，难以捕捉复杂地物的非线性空谱耦合",
+        "在 1%~2% 极低码率下直接丢弃尾部主成分，导致局部光谱吸收峰严重失真、边缘纹理模糊",
+        "PCA 协方差矩阵特征分解在大场景下计算开销不低"
+      ],
+      "future_work": "用端到端非线性深度空谱编码网络替代手工线性变换。",
+      "triples": [
+        {"head": "PCA", "relation": "USED-FOR", "tail": "spectral decorrelation"},
+        {"head": "JPEG2000", "relation": "CONJUNCTION", "tail": "PCA"},
+        {"head": "PCA+JPEG2000", "relation": "USED-FOR", "tail": "hyperspectral image compression"}
+      ],
+      "bibtex": "@article{du2007pcajp2k,\n  title={Hyperspectral Image Compression Using JPEG2000 and Principal Component Analysis},\n  author={Du, Qian and Fowler, James E},\n  journal={IEEE Geoscience and Remote Sensing Letters},\n  volume={4},\n  number={2},\n  pages={201--205},\n  year={2007}\n}"
+    },
+    {
+      "id": "p-ccsds-2019",
+      "pack": "hsi",
+      "selected": true,
+      "source_type": "starter",
+      "title": "Low-Complexity Lossless and Near-Lossless Multispectral and Hyperspectral Image Compression (CCSDS 123.0-B-2)",
+      "title_zh": "星载低复杂度无损/近无损高光谱压缩国际标准（CCSDS 123.0-B-2）",
+      "authors": "Consultative Committee for Space Data Systems (CCSDS)",
+      "year": 2019,
+      "venue": "CCSDS Blue Book Standard",
+      "arxiv_id": "",
+      "url": "",
+      "tags": ["星载标准", "低复杂度", "近无损"],
+      "abstract": "Spaceborne hyperspectral sensors operate under strict onboard power, memory, and radiation-hardened compute budgets. CCSDS 123.0-B-2 specifies a low-complexity predictive coding algorithm supporting both lossless and closed-loop near-lossless compression with user-bounded absolute or relative pixel error.",
+      "zh_summary": "航天领域广泛采用的星载压缩国际标准：采用极低复杂度的自适应预测编码，支持误差有界的近无损压缩。",
+      "problem": "卫星在轨算力、功耗与内存极其受限，难以直接运行重型深度神经网络。",
+      "method": "基于局部邻域与相邻波段的闭环自适应线性预测器 + 量化误差控制 + 轻量熵编码。",
+      "modules": ["Adaptive Predictive Coding", "Error-Bounded Quantizer", "Lightweight Entropy Coder"],
+      "datasets": "AVIRIS, Hyperion, PRISMA, EnMAP onboard corpora",
+      "metrics": "硬件 FPGA 实现功耗极低，但受限于近无损约束，通常压缩率在 15%~40%，难以压至 1%~2% 极低码率。",
+      "strengths": [
+        "极低算力与内存占用，可直接部署在星载 FPGA",
+        "严格保证逐像素最大误差上界，光谱保真度可控"
+      ],
+      "limitations": [
+        "无法支撑 ~1% 级别的超高倍率有损压缩传输需求",
+        "局部预测视野窄，未能利用全局长程空间纹理与跨波段语义结构"
+      ],
+      "future_work": "设计“轻量化编码端（适配星上）+ 高精度解码端（部署地面）”的非对称深度压缩架构。",
+      "triples": [
+        {"head": "CCSDS 123.0-B-2", "relation": "USED-FOR", "tail": "onboard hyperspectral compression"},
+        {"head": "adaptive predictive coding", "relation": "PART-OF", "tail": "CCSDS 123.0-B-2"}
+      ],
+      "bibtex": "@techreport{ccsds2019issue2,\n  title={Low-Complexity Lossless and Near-Lossless Multispectral and Hyperspectral Image Compression},\n  author={{CCSDS}},\n  institution={Consultative Committee for Space Data Systems},\n  number={CCSDS 123.0-B-2},\n  year={2019}\n}"
+    },
+    {
+      "id": "p-ctcsn-ref",
+      "pack": "hsi",
+      "selected": true,
+      "source_type": "starter",
+      "title": "Deep Spectral-Spatial Compressed Sensing Baseline (CTCSN Paradigm)",
+      "title_zh": "深度空谱压缩感知重建对比基线（CTCSN 代表路线）",
+      "authors": "HSI Compressed Sensing Literature",
+      "year": 2023,
+      "venue": "对比基线参考（见 MWC-Net 评测）",
+      "arxiv_id": "",
+      "url": "",
+      "tags": ["压缩感知", "深度学习基线", "AVIRIS"],
+      "abstract": "Deep compressed sensing networks jointly learn a sampling operator and an iterative or convolutional-transformer reconstruction decoder for hyperspectral images at ultra-low sampling rates (~1%). In the AVIRIS 5-scene benchmark at ~1% compression ratio (172 retained high-SNR bands), CTCSN yields an RMSE of 55.15 and a Spectral Angle Mapper (SAM) of 1.770, exhibiting visible texture smoothing and spectral distortion around sharp absorption bands.",
+      "zh_summary": "端到端深度压缩感知重建路线代表基线：联合学习采样与解码网络，实现约 1% 极低码率压缩，但在高频边缘纹理和局部吸收峰上仍有失真。",
+      "problem": "传统迭代压缩感知算法重建速度慢、依赖手工稀疏先验。",
+      "method": "端到端可学习线性采样矩阵 + 深度卷积/注意力解码重建网络。",
+      "modules": ["Learnable Sampling Matrix", "Joint Spatial-Spectral Decoder"],
+      "datasets": "AVIRIS (5 test scenes, 172/224 retained bands at ~1% CR)",
+      "metrics": "在 ~1% 压缩率 AVIRIS 5 场景测试上：RMSE = 55.15，SAM = 1.770。",
+      "strengths": [
+        "端到端重建速度远快于传统稀疏优化迭代算法",
+        "在 1% 极低码率下显著超越传统变换编码"
+      ],
+      "limitations": [
+        "纯空间域 L1/L2 损失倾向输出平滑模糊图像，高频地物边缘与纹理细节丢失",
+        "缺少显式高低频分离机制与相邻波段平滑正则约束，光谱吸收峰保真度有待提升"
+      ],
+      "future_work": "引入小波高低频分解与空间-光谱总变分（SSTV）联合约束。",
+      "triples": [
+        {"head": "CTCSN", "relation": "USED-FOR", "tail": "hyperspectral image compression"},
+        {"head": "SAM", "relation": "EVALUATE-FOR", "tail": "hyperspectral image compression"}
+      ],
+      "bibtex": "@misc{ctcsn_baseline_note,\n  title={CTCSN Hyperspectral Compressed Sensing Baseline (Benchmark Reference)},\n  note={Replace with exact publication BibTeX when submitting},\n  year={2023}\n}"
+    },
+    {
+      "id": "p-mwcnet-2026",
+      "pack": "hsi",
+      "selected": true,
+      "source_type": "starter",
+      "title": "MWC-Net: Multi-Scale Wavelet and Tri-Branch Spatial-Spectral Attention Network for Ultra-Low Bitrate Hyperspectral Image Compression",
+      "title_zh": "基于多尺度小波与三分支空谱注意力的极低码率高光谱压缩重建网络（MWC-Net · 作者项目）",
+      "authors": "Qian Wu (作者本人项目)",
+      "year": 2026,
+      "venue": "作者研究工作（AVIRIS ~1% 压缩率）",
+      "arxiv_id": "",
+      "url": "",
+      "tags": ["作者项目", "Haar 小波", "三分支注意力", "SSTV 损失"],
+      "abstract": "Addressing severe transmission bandwidth limits for remote sensing hyperspectral imagery at ~1% compression ratio, MWC-Net filters 172 high-SNR bands out of 224 raw AVIRIS bands and employs a tri-branch attention encoder capturing height-spectral, width-spectral, and 2D spatial texture correlations. On the decoder side, multi-scale spectral fusion is combined with Haar wavelet decomposition (one low-frequency and three directional high-frequency subbands) to recover contours and fine edges separately. Adding a Spatial-Spectral Total Variation (SSTV) regularization to L1 loss improves average PSNR from 39.82 dB to 40.79 dB and reduces SAM from 1.632 to 1.549 across 5 AVIRIS test scenes.",
+      "zh_summary": "作者自研 MWC-Net：用三分支注意力做空谱联合压缩，解码端用多尺度光谱融合 + Haar 小波分频恢复轮廓与边缘，再叠加 SSTV 空谱总变分约束，~1% 压缩率下显著超越 CTCSN。",
+      "problem": "遥感高光谱图像在 ~1% 极低压缩率下，极易丢失地物边缘纹理并出现光谱吸收峰失真。",
+      "method": "① 从 224 波段筛选 172 高信噪比波段；② 编码端三分支注意力（H-S / W-S / H-W）；③ 解码端小中大三尺度光谱恢复 + Haar 小波 4 子带重建；④ L1 + SSTV 联合损失。",
+      "modules": ["Tri-Branch Spatial-Spectral Attention", "Multi-Scale Spectral Decoder", "Haar Wavelet Reconstruction", "SSTV Regularization"],
+      "datasets": "AVIRIS (5 test scenes, 172 high-SNR bands, ~1% compression ratio)",
+      "metrics": "平均 PSNR 40.79 dB（加 SSTV 由 39.82 提升）；相比 CTCSN，RMSE 55.15 → 49.97（-9.4%），SAM 1.770 → 1.549（-12.5%）。",
+      "strengths": [
+        "Haar 小波显式分离低频轮廓与三方向高频边缘，缓解极低码率模糊",
+        "SSTV 约束兼顾空间平滑与相邻波段连续性，消融收益明确"
+      ],
+      "limitations": [
+        "目前主要针对固定压缩率（~1%）训练单模型，尚不支持单模型可变码率（Variable-Rate）自适应星地信道",
+        "编码端星上推理功耗、参数量化（INT8/FP8）与端侧吞吐尚未系统评估",
+        "下游任务导向（如重建后直接做地物分类 / 异常目标检测的精度保持）可进一步验证"
+      ],
+      "future_work": "拓展可变码率条件调制、编码端极轻量化与 FP8/INT8 量化加速，以及面向下游遥感任务的联合优化。",
+      "triples": [
+        {"head": "MWC-Net", "relation": "USED-FOR", "tail": "hyperspectral image compression"},
+        {"head": "Haar wavelet reconstruction", "relation": "PART-OF", "tail": "MWC-Net"},
+        {"head": "SSTV regularization", "relation": "PART-OF", "tail": "MWC-Net"},
+        {"head": "MWC-Net", "relation": "COMPARE", "tail": "CTCSN"}
+      ],
+      "bibtex": "@misc{wu2026mwcnet,\n  title={MWC-Net: Hyperspectral Image Compression and Reconstruction with Spatial-Spectral Attention and Wavelet Transform},\n  author={Wu, Qian},\n  year={2026}\n}"
+    }
+  ]
+}

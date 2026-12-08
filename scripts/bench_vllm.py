@@ -1,11 +1,21 @@
+"""Async streaming concurrency benchmark for vLLM OpenAI-compatible serving.
+
+Measures total throughput (tok/s), TTFT (ms), TPOT (ms), and P99 latency (s)
+across concurrency levels 1 / 8 / 16 / 32 (512 input / 128 output, greedy).
+
+Usage:
+    python scripts/bench_vllm.py --tag "vLLM BF16" --port 8000
+    python scripts/bench_vllm.py --tag "vLLM FP8"  --port 8000
+"""
+
 import argparse
 import asyncio
 import json
 import time
+
 import aiohttp
 from transformers import AutoTokenizer
 
-MODEL_PATH = "/root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged"
 
 async def send_one(session, url, model_name, prompt, out_tokens):
     payload = {
@@ -38,10 +48,11 @@ async def send_one(session, url, model_name, prompt, out_tokens):
         ttft = e2e * 1000
     return ttft, e2e
 
+
 async def run_conc(url, model_name, prompt, conc, num_reqs, out_tokens=128):
     sem = asyncio.Semaphore(conc)
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=300)) as session:
-        # 预热 2 次
+        # Warmup
         await asyncio.gather(*[send_one(session, url, model_name, prompt, 16) for _ in range(2)])
 
         async def worker():
@@ -57,25 +68,36 @@ async def run_conc(url, model_name, prompt, conc, num_reqs, out_tokens=128):
     avg_ttft = sum(ttfts) / len(ttfts)
     avg_e2e = sum(e2es) / len(e2es)
     p99_e2e = e2es[min(len(e2es) - 1, int(len(e2es) * 0.99))]
-    tpot = max(0.1, (avg_e2e * 1000 - avg_ttft) / (out_tokens - 1))
+    tpot = max(0.1, (avg_e2e * 1000 - avg_ttft) / max(1, out_tokens - 1))
     throughput = (num_reqs * out_tokens) / wall
     return throughput, avg_ttft, tpot, p99_e2e
 
+
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Benchmark vLLM serving concurrency")
     parser.add_argument("--tag", required=True)
+    parser.add_argument("--model_path", default="/root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--in_tokens", type=int, default=512)
+    parser.add_argument("--out_tokens", type=int, default=128)
     args = parser.parse_args()
 
-    tok = AutoTokenizer.from_pretrained(MODEL_PATH)
-    base_text = "In this paper, a novel method to learn intrinsic object structure for robust visual tracking is proposed and evaluated on multiple scientific benchmarks. "
-    prompt = tok.decode(tok.encode(base_text * 40, add_special_tokens=False)[:512])
+    tok = AutoTokenizer.from_pretrained(args.model_path)
+    base_text = (
+        "In this paper, a novel method to learn intrinsic object structure for robust visual tracking "
+        "is proposed and evaluated on multiple scientific benchmarks. "
+    )
+    prompt = tok.decode(tok.encode(base_text * 40, add_special_tokens=False)[: args.in_tokens])
     url = f"http://127.0.0.1:{args.port}/v1/completions"
 
-    print(f"\n====== {args.tag} 压测结果 (512 in / 128 out) ======")
+    print(f"\n====== {args.tag} Benchmark ({args.in_tokens} in / {args.out_tokens} out) ======")
     for conc, nreq in [(1, 8), (8, 16), (16, 32), (32, 64)]:
-        thr, ttft, tpot, p99 = asyncio.run(run_conc(url, MODEL_PATH, prompt, conc, nreq))
-        print(f"{args.tag} | 并发={conc:2d} | 总吞吐: {thr:7.1f} tok/s | TTFT: {ttft:6.1f} ms | TPOT: {tpot:5.1f} ms | P99: {p99:5.2f} s")
+        thr, ttft, tpot, p99 = asyncio.run(run_conc(url, args.model_path, prompt, conc, nreq, args.out_tokens))
+        print(
+            f"{args.tag} | conc={conc:2d} | throughput: {thr:7.1f} tok/s | "
+            f"TTFT: {ttft:6.1f} ms | TPOT: {tpot:5.1f} ms | P99: {p99:5.2f} s"
+        )
+
 
 if __name__ == "__main__":
     main()

@@ -1,3 +1,4 @@
+### 离线权重合并配置：将最优 LoRA (r=16, all) 融回 Qwen2.5-7B-Instruct 基座
 model_name_or_path: /root/autodl-tmp/models/Qwen2.5-7B-Instruct
 adapter_name_or_path: /root/autodl-tmp/llm-sci-assistant/saves/qwen25_7b_lora_r16
 template: qwen

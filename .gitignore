@@ -1,0 +1,22 @@
+# 模型权重与训练产物（请勿提交到 Git）
+models/
+saves/
+*.safetensors
+*.bin
+*.pt
+*.ckpt
+
+# 本地密钥、环境变量与个人导入论文库
+.env
+.env.local
+data/user_library.json
+
+# Python 缓存与评测大文件
+__pycache__/
+*.py[cod]
+.venv/
+venv*/
+results/*.jsonl
+*.log
+.DS_Store
+Thumbs.db
