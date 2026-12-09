@@ -1058,10 +1058,6 @@
   function renderHomePapers() {
     const grid = $("#home-paper-grid");
     const tabsEl = $("#home-cat-tabs");
-    const sub = $("#home-context-sub");
-    if (sub) {
-      sub.textContent = "支持上传 PDF、联网检索 arXiv 与导出综述及 PPT 大纲";
-    }
     if (!grid) return;
 
     const { tabs, paperCat } = buildHomeCategories(state.papers);
