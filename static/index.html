@@ -32,8 +32,8 @@
       <nav class="nav-tabs" role="tablist" aria-label="主导航">
         <button class="nav-tab active" data-view="home" role="tab" aria-selected="true" type="button">首页</button>
         <button class="nav-tab" data-view="library" role="tab" aria-selected="false" type="button">论文速读</button>
-        <button class="nav-tab" data-view="compare" role="tab" aria-selected="false" type="button">对比矩阵</button>
-        <button class="nav-tab" data-view="studio" role="tab" aria-selected="false" type="button">综述与开题</button>
+        <button class="nav-tab" data-view="compare" role="tab" aria-selected="false" type="button">论文对比</button>
+        <button class="nav-tab" data-view="studio" role="tab" aria-selected="false" type="button">创新点挖掘</button>
         <button class="nav-tab" data-view="graph" role="tab" aria-selected="false" type="button">关系图谱</button>
         <button class="nav-tab" data-view="tech" role="tab" aria-selected="false" type="button">技术实测</button>
       </nav>
@@ -89,7 +89,7 @@
         <div class="home-stage">
           <div class="home-hero">
             <h1 class="home-title">今天想读哪几篇论文，或挖什么创新点？</h1>
-            <p class="home-sub" id="home-context-sub">基于当前已选论文回答并核验引用编号，支持上传 PDF、联网检索 arXiv 与导出综述及 PPT 大纲</p>
+            <p class="home-sub" id="home-context-sub">支持上传 PDF、联网检索 arXiv 与导出综述及 PPT 大纲</p>
 
             <div class="home-composer">
               <textarea id="home-prompt-input" rows="2" placeholder="输入问题或任务，例如：对比第 1 篇和第 2 篇的方法与局限，或补搜 3 篇最新量化论文"></textarea>
@@ -112,18 +112,11 @@
                 <button class="btn btn-dark btn-sm home-send-btn" id="home-btn-send" type="button">开始分析</button>
               </div>
             </div>
-
-            <div class="home-quick-row" id="home-quick-row">
-              <button class="chip" data-home-go="compare" type="button">生成横向对比矩阵</button>
-              <button class="chip" data-home-go="studio-ideas" type="button">提炼研究空白与创新点</button>
-              <button class="chip" data-home-go="studio-review" type="button">撰写 Related Work 与 BibTeX</button>
-              <button class="chip" data-home-go="slides" type="button">导出组会 PPT 大纲</button>
-            </div>
           </div>
 
           <div class="home-papers-wrap">
             <div class="home-papers-head">
-              <span class="home-papers-label">当前上下文文献（点击任意篇直接进入三栏精读工作台）</span>
+              <span class="home-papers-label">当前文献</span>
               <div class="pack-chips" id="pack-chips"></div>
             </div>
             <div class="home-paper-grid" id="home-paper-grid"></div>
@@ -139,18 +132,17 @@
       </section>
 
       <!-- ==================== VIEW 2: COMPARISON MATRIX & QUICK RAG ==================== -->
-      <section class="view" id="view-compare" aria-label="对比矩阵">
+      <section class="view" id="view-compare" aria-label="论文对比">
         <div class="ws-inner">
           <div class="view-header">
             <div>
-              <h2 class="view-title">多篇论文横向对比</h2>
-              <p class="view-desc">对齐已选论文的痛点、核心方法、实验指标与主要局限；需要连续追问请使用右侧 Agent 面板</p>
+              <h2 class="view-title">论文对比</h2>
             </div>
             <div class="view-header-meta">
               <span class="sel-pill" id="cmp-sel-badge">已选 0 篇</span>
               <div class="segmented" id="qa-mode-switcher" role="tablist" aria-label="对比视图切换">
                 <button class="seg-btn active" data-qamode="matrix" type="button">对比矩阵</button>
-                <button class="seg-btn" data-qamode="rag" type="button">单轮原文速查</button>
+                <button class="seg-btn" data-qamode="rag" type="button">原文速查</button>
               </div>
               <button class="icon-btn" id="btn-export-cmp-md" type="button">导出 Markdown</button>
               <button class="icon-btn" id="btn-export-cmp-csv" type="button">导出 CSV</button>
@@ -200,8 +192,7 @@
             <div class="qa-result-grid hidden" id="qa-result-grid">
               <div class="qa-answer-pane">
                 <div class="qa-pane-head">
-                  <span class="mono-label">回答结果（点击编号定位右侧原文）</span>
-                  <span class="mono muted-text" id="qa-meta"></span>
+                  <span class="mono-label">回答结果</span>
                 </div>
                 <div class="md-body" id="qa-answer-body"></div>
               </div>
@@ -217,14 +208,14 @@
       </section>
 
     <!-- ==================== VIEW 3: RELATED WORK & IDEA MINING STUDIO ==================== -->
-    <section class="view" id="view-studio" aria-label="综述与创新点">
+    <section class="view" id="view-studio" aria-label="创新点挖掘">
       <div class="view-header">
         <div>
-          <h2 class="view-title">开题创新点挖掘与综述写作</h2>
+          <h2 class="view-title">创新点挖掘</h2>
         </div>
         <div class="segmented" id="studio-switcher" role="tablist" aria-label="写作与创新模式切换">
-          <button class="seg-btn active" data-studio="ideas" type="button">开题与创新点挖掘</button>
-          <button class="seg-btn" data-studio="review" type="button">Related Work 综述 &amp; BibTeX</button>
+          <button class="seg-btn active" data-studio="ideas" type="button">空白与创新点</button>
+          <button class="seg-btn" data-studio="review" type="button">综述与 BibTeX</button>
         </div>
       </div>
 
@@ -242,8 +233,7 @@
             <button class="icon-btn" id="btn-export-ideas" type="button" title="仅导出简版空白与创新点提案">简版 .md</button>
           </div>
           <div class="studio-hint-row">
-            <span id="idea-sel-note" class="muted-text">将分析当前论文库中已勾选的论文，自动梳理演进路线 → 共性局限 → 备选创新点与消融实验方案。</span>
-            <span class="mono muted-text" id="idea-engine-tag"></span>
+            <span id="idea-sel-note" class="muted-text">基于当前已选文献分析</span>
           </div>
         </div>
 
@@ -296,8 +286,7 @@
           <div class="card review-draft-card">
             <div class="panel-head">
               <div>
-                <h3>Related Work 草稿（可直接二次修改）</h3>
-                <span class="panel-sub" id="rev-meta">带规范 [1][2] 引用编号</span>
+                <h3>Related Work 草稿</h3>
               </div>
               <div class="graph-tools">
                 <button class="icon-btn" id="btn-copy-review" type="button">复制正文</button>

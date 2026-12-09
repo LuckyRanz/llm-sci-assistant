@@ -352,15 +352,31 @@
     }
   }
 
+  let wsAnimTimer = null;
   function switchView(viewName, updateHash = true) {
     if (!["home", "library", "compare", "studio", "graph", "tech"].includes(viewName)) viewName = "home";
+    const prevView = state.activeView;
+    const enteringWs = prevView === "home" && viewName !== "home";
     state.activeView = viewName;
     $$(".nav-tab").forEach((btn) => {
       const active = btn.dataset.view === viewName;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
-    $$(".view").forEach((sec) => sec.classList.toggle("active", sec.id === `view-${viewName}`));
+    $$(".view").forEach((sec) => {
+      const isTarget = sec.id === `view-${viewName}`;
+      sec.classList.toggle("active", isTarget);
+    });
+    if (enteringWs) {
+      const shell = $("#app-shell");
+      if (shell) {
+        shell.classList.remove("entering-ws");
+        void shell.offsetWidth;
+        shell.classList.add("entering-ws");
+        clearTimeout(wsAnimTimer);
+        wsAnimTimer = setTimeout(() => shell.classList.remove("entering-ws"), 400);
+      }
+    }
     if (updateHash && window.location.hash !== `#${viewName}`) {
       history.replaceState(null, "", `#${viewName}`);
     }
@@ -578,9 +594,8 @@
   function renderHomePapers() {
     const grid = $("#home-paper-grid");
     const sub = $("#home-context-sub");
-    const selCount = getSelectedPapers().length;
     if (sub) {
-      sub.textContent = `基于当前已选 ${selCount} 篇文献回答并自动核验引用，支持上传 PDF、联网检索 arXiv 与导出综述及 PPT 大纲`;
+      sub.textContent = "支持上传 PDF、联网检索 arXiv 与导出综述及 PPT 大纲";
     }
     if (!grid) return;
     const cardsHtml = state.papers
@@ -698,9 +713,18 @@
       }
       const item = e.target.closest(".paper-item");
       if (item) {
+        const changed = state.activePaperId !== item.dataset.pid;
         state.activePaperId = item.dataset.pid;
         renderLibraryList();
         renderReadingCard();
+        if (changed && state.activeView === "library") {
+          const sheet = $("#lib-detail");
+          if (sheet) {
+            sheet.classList.remove("paper-swap");
+            void sheet.offsetWidth;
+            sheet.classList.add("paper-swap");
+          }
+        }
         if (state.activeView !== "library") {
           switchView("library");
         } else if (window.innerWidth <= 1180) {
@@ -1169,7 +1193,7 @@
   // ==================== VIEW 2: COMPARISON MATRIX & RAG Q&A ====================
   function renderCompareMatrix() {
     const papers = getSelectedPapers();
-    $("#cmp-sel-badge").textContent = `当前参与：${papers.length} 篇论文`;
+    $("#cmp-sel-badge").textContent = `已选 ${papers.length} 篇`;
     const tbody = $("#cmp-tbody");
     if (!papers.length) {
       tbody.innerHTML = `<tr><td colspan="6" class="muted-text" style="text-align:center;padding:24px;">暂无论文，请先在「论文库」导入或载入论文包。</td></tr>`;
@@ -1184,7 +1208,7 @@
           <td class="mono" style="font-weight:700;color:#1e40af;">[${i + 1}]</td>
           <td>
             <div style="font-weight:700;color:#18181b;">${esc(p.title_zh || p.title)}</div>
-            <div class="mono muted-text" style="font-size:11px;margin-top:2px;">${esc(p.year || "")} · ${esc(p.venue || "")}</div>
+            <div class="mono muted-text" style="font-size:11px;margin-top:2px;">${esc(formatVenueYear(p.venue, p.year))}</div>
           </td>
           <td>${esc(p.problem || "")}</td>
           <td>
@@ -1253,7 +1277,8 @@
         return;
       }
       $("#qa-result-grid").classList.remove("hidden");
-      $("#qa-meta").textContent = `${res.engine_used} · ${res.ms} ms`;
+      const qaMeta = $("#qa-meta");
+      if (qaMeta) qaMeta.textContent = "";
       const badge = $("#qa-cite-badge");
       badge.classList.remove("hidden");
       badge.className = `verdict-badge ${res.citation_check.passed ? "ok" : "bad"}`;
@@ -1306,7 +1331,7 @@
   function onEnterStudio() {
     const key = selectionKey();
     const cnt = getSelectedPapers().length;
-    $("#idea-sel-note").textContent = `当前基于已勾选的 ${cnt} 篇论文分析（可回「论文库」切换论文包或增减篇目）。`;
+    $("#idea-sel-note").textContent = `当前基于已选 ${cnt} 篇文献`;
     if (state.studioMode === "ideas" && state.ideasKey !== key) {
       runIdeaMining();
     } else if (state.studioMode === "review" && state.reviewKey !== key) {
@@ -1339,7 +1364,8 @@
       }
       state.ideasData = res;
       state.ideasKey = selectionKey();
-      $("#idea-engine-tag").textContent = `${res.engine_used} · ${res.ms} ms`;
+      const ideaTag = $("#idea-engine-tag");
+      if (ideaTag) ideaTag.textContent = "";
 
       // Timeline
       $("#idea-timeline").innerHTML = (res.timeline || [])
@@ -1470,7 +1496,8 @@
       }
       state.reviewData = res;
       state.reviewKey = selectionKey();
-      $("#rev-meta").textContent = `${res.engine_used} · ${res.ms} ms · 共引用 ${res.references.length} 篇`;
+      const revMeta = $("#rev-meta");
+      if (revMeta) revMeta.textContent = "";
       $("#rev-draft-body").innerHTML = renderSimpleMarkdown(res.draft_md, false);
       $("#rev-bib-box").textContent = res.bibtex || "";
     } finally {
@@ -2383,15 +2410,6 @@
       updateShellLayout();
       $("#agent-toolbox")?.classList.remove("hidden");
     };
-    $("#home-quick-row").onclick = (e) => {
-      const b = e.target.closest("[data-home-go]");
-      if (!b) return;
-      const target = b.dataset.homeGo;
-      if (target === "compare") switchView("compare");
-      else if (target === "studio-ideas") { switchView("studio"); switchStudioMode("ideas"); }
-      else if (target === "studio-review") { switchView("studio"); switchStudioMode("review"); }
-      else if (target === "slides") { switchView("library"); openExportGenerator("slides", "group_meeting"); }
-    };
 
     // Library
     $("#btn-open-upload").onclick = () => openImportModal("upload");
@@ -2986,8 +3004,8 @@
         return;
       }
       const meta = isSlides
-        ? `${res.slide_count} 页幻灯片 · ${res.paper_count} 篇文献 · ${res.engine_used} · ${res.ms} ms`
-        : `约 ${res.char_count.toLocaleString()} 字符 · ${res.paper_count} 篇文献 · ${res.engine_used} · ${res.ms} ms`;
+        ? `共 ${res.slide_count} 页 · ${res.paper_count} 篇文献`
+        : `${res.char_count.toLocaleString()} 字 · ${res.paper_count} 篇文献`;
       openExportWithDoc({
         kind,
         deckType: res.deck_type || deckType,

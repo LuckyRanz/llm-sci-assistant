@@ -4337,7 +4337,7 @@ html, body {
   border-color: #232732;
 }
 
-/* 3-Pane Desktop Viewport Shell */
+/* 3-Pane Desktop Viewport Shell (instant grid track change avoids jarring text reflow; GPU glides handle motion) */
 .app-shell {
   height: calc(100vh - var(--topbar-h));
   display: grid;
@@ -4345,7 +4345,57 @@ html, body {
   overflow: hidden;
   position: relative;
   background: var(--surface);
-  transition: grid-template-columns 0.22s var(--ease-out);
+}
+
+@keyframes viewGlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.996);
+    filter: blur(2.5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes railGlideLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes railGlideRight {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.center-stage > .view.active {
+  animation: viewGlideIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.app-shell.entering-ws .left-rail {
+  animation: railGlideLeft 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.app-shell.entering-ws .right-rail {
+  animation: railGlideRight 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.reading-sheet.paper-swap {
+  animation: viewGlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .app-shell.left-collapsed {
