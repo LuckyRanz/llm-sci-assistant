@@ -15,7 +15,10 @@
     papers: [],
     activePackId: "llm_agent",
     activePaperId: null,
-    activeView: "library",
+    activeView: "home",
+    leftOpen: window.innerWidth >= 1180,
+    rightOpen: window.innerWidth >= 1180,
+    rightUserOverride: null,
     studioMode: "ideas", // "ideas" | "review"
     graphMode: "library", // "library" | "scierc" | "single"
     sciercInited: false,
@@ -41,11 +44,11 @@
     lastExtractJson: "{}",
     nextSuggestTarget: "head",
     pendingFile: null,
-    // v3.5 additions
-    paperDetailMode: "card", // "card" | "sections"
+    // v3.5 / v4.0 additions
+    paperDetailMode: "card", // "card" | "sections" | "abstract" | "bibtex"
     sectionCat: "all",
     sectionQuery: "",
-    qaMode: "agent", // "agent" | "rag"
+    qaMode: "matrix", // "matrix" | "rag"
     agentTools: [],
     enabledTools: new Set(),
     chatSessionId: "",
@@ -321,9 +324,36 @@
     return getSelectedPapers().map((p) => p.id).join("|");
   }
 
-  // -------------------- Navigation --------------------
+  // -------------------- Navigation & 3-Pane Shell --------------------
+  function updateShellLayout() {
+    const shell = $("#app-shell");
+    if (!shell) return;
+    const isHome = state.activeView === "home";
+    const isCompact = window.innerWidth <= 1180;
+    shell.classList.toggle("is-home", isHome);
+    shell.classList.toggle("left-collapsed", isHome || !state.leftOpen);
+    shell.classList.toggle("right-collapsed", isHome || !state.rightOpen);
+
+    const btnL = $("#btn-toggle-left");
+    const btnR = $("#btn-toggle-right");
+    if (btnL) {
+      btnL.classList.toggle("hidden", isHome);
+      btnL.classList.toggle("active", !isHome && state.leftOpen);
+      btnL.setAttribute("aria-expanded", String(!isHome && state.leftOpen));
+    }
+    if (btnR) {
+      btnR.classList.toggle("hidden", isHome);
+      btnR.classList.toggle("active", !isHome && state.rightOpen);
+      btnR.setAttribute("aria-expanded", String(!isHome && state.rightOpen));
+    }
+    const bd = $("#drawer-backdrop");
+    if (bd) {
+      bd.classList.toggle("hidden", isHome || !isCompact || (!state.leftOpen && !state.rightOpen));
+    }
+  }
+
   function switchView(viewName, updateHash = true) {
-    if (!["library", "compare", "studio", "graph", "tech"].includes(viewName)) viewName = "library";
+    if (!["home", "library", "compare", "studio", "graph", "tech"].includes(viewName)) viewName = "home";
     state.activeView = viewName;
     $$(".nav-tab").forEach((btn) => {
       const active = btn.dataset.view === viewName;
@@ -334,8 +364,28 @@
     if (updateHash && window.location.hash !== `#${viewName}`) {
       history.replaceState(null, "", `#${viewName}`);
     }
-    window.scrollTo({ top: 0, behavior: "instant" });
 
+    // Auto-manage right rail on wide analytical tabs below 1480px unless explicitly toggled by the user on a wide tab
+    if (viewName !== "home" && window.innerWidth >= 1180) {
+      const isWideTab = ["compare", "studio", "graph", "tech"].includes(viewName);
+      if (isWideTab && window.innerWidth < 1480) {
+        state.rightOpen = false;
+      } else if (state.rightUserOverride !== null) {
+        state.rightOpen = state.rightUserOverride;
+      } else {
+        state.rightOpen = true;
+      }
+      state.leftOpen = true;
+    } else if (window.innerWidth < 1180) {
+      state.leftOpen = false;
+      state.rightOpen = false;
+    }
+    updateShellLayout();
+
+    const stage = $("#center-stage");
+    if (stage) stage.scrollTop = 0;
+
+    if (viewName === "home") renderHomePapers();
     if (viewName === "compare") renderCompareMatrix();
     if (viewName === "studio") onEnterStudio();
     if (viewName === "graph") onEnterGraph();
@@ -449,8 +499,10 @@
       state.activePaperId = state.papers[0]?.id || null;
     }
     renderPackChips();
+    renderHomePapers();
     renderLibraryList();
     renderReadingCard();
+    if (state.activeView === "compare") renderCompareMatrix();
   }
 
   function detectActivePack() {
@@ -462,38 +514,105 @@
     }
   }
 
+  async function applyStarterPack(pid) {
+    if (!pid) return;
+    const resp = await fetch("/api/papers/load-pack", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pack_id: pid, replace: true }),
+    });
+    const res = await resp.json();
+    if (res.ok) {
+      state.papers = res.papers || [];
+      state.activePackId = pid;
+      state.activePaperId = state.papers[0]?.id || null;
+      state.ideasKey = "";
+      state.reviewKey = "";
+      renderPackChips();
+      renderHomePapers();
+      renderLibraryList();
+      renderReadingCard();
+      if (state.activeView === "compare") renderCompareMatrix();
+      if (state.activeView === "studio") onEnterStudio();
+      if (state.activeView === "graph") onEnterGraph();
+      $("#qa-result-grid")?.classList.add("hidden");
+      fetchStatus(false);
+      showToast(`已载入主题论文包（共 ${res.count} 篇）`);
+    }
+  }
+
   function renderPackChips() {
     const wrap = $("#pack-chips");
-    wrap.innerHTML = state.packs
-      .map(
-        (pk) => `
-      <button class="chip ${state.activePackId === pk.id ? "active" : ""}" data-pack="${esc(pk.id)}" title="${esc(pk.desc)}" type="button">
-        <span>${esc(pk.short)}</span>
-      </button>`
-      )
+    if (wrap) {
+      wrap.innerHTML = state.packs
+        .map(
+          (pk) => `
+        <button class="chip ${state.activePackId === pk.id ? "active" : ""}" data-pack="${esc(pk.id)}" title="${esc(pk.desc)}" type="button">
+          <span>${esc(pk.short)}</span>
+        </button>`
+        )
+        .join("");
+      wrap.onclick = (e) => {
+        const btn = e.target.closest(".chip");
+        if (btn) applyStarterPack(btn.dataset.pack);
+      };
+    }
+    const sel = $("#pack-select");
+    if (sel) {
+      const opts = state.packs
+        .map((pk) => `<option value="${esc(pk.id)}">主题包：${esc(pk.short)}</option>`)
+        .join("");
+      sel.innerHTML = (state.activePackId ? "" : `<option value="">自定义文献集合</option>`) + opts;
+      sel.value = state.activePackId || "";
+      sel.onchange = () => { if (sel.value) applyStarterPack(sel.value); };
+    }
+  }
+
+  function formatVenueYear(venue, year) {
+    const v = String(venue || "论文").trim();
+    const y = String(year || "").trim();
+    if (!y) return v;
+    return v.includes(y) ? v : `${v} ${y}`;
+  }
+
+  function renderHomePapers() {
+    const grid = $("#home-paper-grid");
+    const sub = $("#home-context-sub");
+    const selCount = getSelectedPapers().length;
+    if (sub) {
+      sub.textContent = `基于当前已选 ${selCount} 篇文献回答并自动核验引用，支持上传 PDF、联网检索 arXiv 与导出综述及 PPT 大纲`;
+    }
+    if (!grid) return;
+    const cardsHtml = state.papers
+      .map((p, i) => {
+        const selected = p.selected !== false;
+        const snippet = (p.zh_summary || p.problem || p.abstract || "").replace(/\s+/g, " ").trim();
+        return `
+        <button class="home-paper-card ${selected ? "" : "unselected"}" data-open-paper="${esc(p.id)}" type="button">
+          <span class="hpc-meta">[${i + 1}] ${esc(formatVenueYear(p.venue, p.year))}</span>
+          <span class="hpc-title">${esc(p.title_zh || p.title)}</span>
+          <span class="hpc-sub">${esc(snippet.slice(0, 52))}</span>
+        </button>`;
+      })
       .join("");
-    wrap.onclick = async (e) => {
-      const btn = e.target.closest(".chip");
-      if (!btn) return;
-      const pid = btn.dataset.pack;
-      const resp = await fetch("/api/papers/load-pack", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pack_id: pid, replace: true }),
-      });
-      const res = await resp.json();
-      if (res.ok) {
-        state.papers = res.papers || [];
-        state.activePackId = pid;
-        state.activePaperId = state.papers[0]?.id || null;
-        state.ideasKey = "";
-        state.reviewKey = "";
-        renderPackChips();
-        renderLibraryList();
-        renderReadingCard();
-        $("#qa-result-grid").classList.add("hidden");
-        showToast(`已载入主题论文包（共 ${res.count} 篇）`);
+    grid.innerHTML =
+      cardsHtml +
+      `<button class="home-paper-add" id="home-card-add" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>导入新论文</span>
+      </button>`;
+    grid.onclick = (e) => {
+      if (e.target.closest("#home-card-add")) {
+        openImportModal("upload");
+        return;
       }
+      const card = e.target.closest("[data-open-paper]");
+      if (!card) return;
+      state.activePaperId = card.dataset.openPaper;
+      state.paperDetailMode = "card";
+      renderLibraryList();
+      renderReadingCard();
+      switchView("library");
     };
   }
 
@@ -570,7 +689,11 @@
         });
         state.ideasKey = "";
         state.reviewKey = "";
+        renderHomePapers();
         renderLibraryList();
+        if (state.activeView === "compare") renderCompareMatrix();
+        if (state.activeView === "studio") onEnterStudio();
+        if (state.activeView === "graph") onEnterGraph();
         return;
       }
       const item = e.target.closest(".paper-item");
@@ -578,6 +701,12 @@
         state.activePaperId = item.dataset.pid;
         renderLibraryList();
         renderReadingCard();
+        if (state.activeView !== "library") {
+          switchView("library");
+        } else if (window.innerWidth <= 1180) {
+          state.leftOpen = false;
+          updateShellLayout();
+        }
       }
     };
   }
@@ -605,82 +734,72 @@
       .join("");
 
     detail.innerHTML = `
-      <div class="rc-top-row">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="rc-venue">${esc(p.year || "")} · ${esc(p.venue || "论文")}</span>
-          ${p.arxiv_id ? `<span class="proto-pill">arXiv:${esc(p.arxiv_id)}</span>` : ""}
-          ${p.has_full_text ? `<span class="verified-chip">已索引全文 (${Math.round((p.full_text_chars || 0) / 100) / 10}k 字符)</span>` : ""}
+      <div class="doc-top-bar">
+        <div class="doc-meta-line">
+          <span>${esc(formatVenueYear(p.venue, p.year))}</span>
+          ${p.arxiv_id ? `<span>/</span><span class="mono">arXiv:${esc(p.arxiv_id)}</span>` : ""}
+          ${p.has_full_text ? `<span class="verified-chip">全文 ${Math.round((p.full_text_chars || 0) / 100) / 10}k 字</span>` : ""}
         </div>
-        <div style="display:flex;gap:6px;">
-          ${p.url ? `<a class="icon-btn" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">查看原文 ↗</a>` : ""}
-          <button class="icon-btn" id="rc-copy-bib" type="button">复制 BibTeX</button>
+        <div class="doc-actions">
+          ${p.url ? `<a class="btn btn-sm btn-secondary" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">原文链接</a>` : ""}
+          <button class="btn btn-sm btn-secondary" id="rc-copy-bib" type="button">复制 BibTeX</button>
+          <button class="btn btn-sm btn-primary" id="rc-ask-agent" type="button">追问本篇</button>
         </div>
       </div>
 
-      <h2 class="rc-title-zh">${esc(p.title_zh || p.title)}</h2>
-      <div class="rc-title-en">${esc(p.title)}</div>
-      <div class="rc-authors">作者：${esc(p.authors || "Unknown")}</div>
+      <h1 class="doc-title-zh">${esc(p.title_zh || p.title)}</h1>
+      ${p.title_zh && p.title_zh !== p.title ? `<div class="doc-title-en">${esc(p.title)}</div>` : ""}
+      ${p.authors ? `<div class="doc-authors-line">${esc(p.authors.slice(0, 88))}${p.authors.length > 88 ? "…" : ""}</div>` : ""}
 
-      <div class="rc-mode-bar">
-        <div class="mini-seg" id="rc-mode-seg">
-          <button class="mini-seg-btn ${state.paperDetailMode === "card" ? "active" : ""}" data-pmode="card" type="button">结构化速读卡</button>
-          <button class="mini-seg-btn ${state.paperDetailMode === "sections" ? "active" : ""}" data-pmode="sections" type="button">章节与原文定位</button>
-        </div>
-        <button class="btn btn-sm btn-secondary" id="rc-ask-agent" type="button">带本篇去多轮对话追问 →</button>
+      <div class="doc-underline-tabs" id="rc-mode-seg" role="tablist">
+        <button class="doc-utab ${state.paperDetailMode === "card" ? "active" : ""}" data-pmode="card" type="button">结构化速读</button>
+        <button class="doc-utab ${state.paperDetailMode === "sections" ? "active" : ""}" data-pmode="sections" type="button">章节与原文定位</button>
+        <button class="doc-utab ${state.paperDetailMode === "abstract" ? "active" : ""}" data-pmode="abstract" type="button">原始英文摘要</button>
+        <button class="doc-utab ${state.paperDetailMode === "bibtex" ? "active" : ""}" data-pmode="bibtex" type="button">BibTeX</button>
       </div>
 
       <div id="rc-card-pane" class="${state.paperDetailMode === "card" ? "" : "hidden"}">
-        <div class="rc-tldr"><strong>一句话看懂：</strong>${esc(p.zh_summary || "")}</div>
+        <div class="doc-tldr"><strong>一句话看懂：</strong>${esc(p.zh_summary || "")}</div>
 
-        <div class="rc-grid-2">
-          <div class="rc-box">
-            <div class="rc-box-label">要解决的核心痛点</div>
-            <p>${esc(p.problem || "")}</p>
+        <div class="doc-grid">
+          <div>
+            <div class="doc-field-label">要解决的核心痛点</div>
+            <p class="doc-field-body">${esc(p.problem || "")}</p>
           </div>
-          <div class="rc-box">
-            <div class="rc-box-label">核心方法与思路</div>
-            <p>${esc(p.method || "")}</p>
+          <div>
+            <div class="doc-field-label">核心方法与思路</div>
+            <p class="doc-field-body">${esc(p.method || "")}</p>
           </div>
-          <div class="rc-box">
-            <div class="rc-box-label">数据集 / 实验场景</div>
-            <p>${esc(p.datasets || "")}</p>
+          <div>
+            <div class="doc-field-label">数据集与实验场景</div>
+            <p class="doc-field-body">${esc(p.datasets || "")}</p>
           </div>
-          <div class="rc-box">
-            <div class="rc-box-label">关键实测结果</div>
-            <p>${esc(p.metrics || "")}</p>
-          </div>
-        </div>
-
-        ${modulesHtml ? `<div class="rc-modules-row"><span class="mono-label">可复用核心模块：</span>${modulesHtml}</div>` : ""}
-
-        <div class="rc-grid-2">
-          <div class="rc-box good">
-            <div class="rc-box-label"><span>✓ 主要亮点 / 优势</span></div>
-            <ul>${strHtml}</ul>
-          </div>
-          <div class="rc-box warn">
-            <div class="rc-box-label"><span>! 局限与不足</span><span style="font-size:10.5px;font-weight:500;">创新点突破口</span></div>
-            <ul>${limHtml}</ul>
+          <div>
+            <div class="doc-field-label">关键实测结果</div>
+            <p class="doc-field-body">${esc(p.metrics || "")}</p>
           </div>
         </div>
 
-        ${triplesHtml ? `<div style="margin-bottom:14px;"><div class="mono-label">提取出的核心概念关系（可在「关系图谱」中跨篇联动）</div><div class="rc-triples">${triplesHtml}</div></div>` : ""}
+        ${modulesHtml ? `<div class="doc-modules"><span class="doc-field-label" style="margin:0;">可复用模块</span>${modulesHtml}</div>` : ""}
 
-        <details class="raw-json-details" style="margin-bottom:8px;">
-          <summary><span class="mono-label">展开原始英文摘要 (Abstract)</span></summary>
-          <p style="margin:6px 0 0;font-size:12.6px;line-height:1.7;color:#3f3f46;">${esc(p.abstract || "")}</p>
-        </details>
+        <div class="doc-grid last">
+          <div>
+            <div class="doc-field-label ok">主要优势与亮点</div>
+            <ul class="doc-field-list">${strHtml}</ul>
+          </div>
+          <div>
+            <div class="doc-field-label warn">局限与不足（创新突破口）</div>
+            <ul class="doc-field-list">${limHtml}</ul>
+          </div>
+        </div>
 
-        <details class="raw-json-details">
-          <summary><span class="mono-label">展开 BibTeX 引用代码</span></summary>
-          <pre class="code-box mono" style="margin-top:6px;font-size:11.5px;">${esc(p.bibtex || "")}</pre>
-        </details>
+        ${triplesHtml ? `<div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border);"><div class="doc-field-label">核心概念关系（可在「关系图谱」中跨篇查看）</div><div class="rc-triples">${triplesHtml}</div></div>` : ""}
       </div>
 
       <div id="rc-sections-pane" class="${state.paperDetailMode === "sections" ? "" : "hidden"}">
         <div class="sec-toolbar">
           <div class="search-row">
-            <input id="sec-search-input" type="text" style="flex:1;padding:7px 11px;" value="${esc(state.sectionQuery)}" placeholder="在本文各章节内搜索定位关键词（支持中英文自动扩展，如：量化、ablation、limitation）..." />
+            <input id="sec-search-input" type="text" style="flex:1;padding:7px 11px;" value="${esc(state.sectionQuery)}" placeholder="在本文各章节内搜索定位关键词（支持中英文自动扩展，如：量化、ablation、limitation）" />
             <button class="btn btn-sm btn-primary" id="btn-sec-search" type="button">定位关键词</button>
             <button class="icon-btn" id="btn-sec-clear" type="button">重置</button>
           </div>
@@ -688,6 +807,14 @@
           <div class="sec-cat-pills" id="sec-cat-pills"></div>
         </div>
         <div class="sec-list" id="sec-list"></div>
+      </div>
+
+      <div id="rc-abstract-pane" class="${state.paperDetailMode === "abstract" ? "" : "hidden"}">
+        <p class="doc-raw-block">${esc(p.abstract || "暂无原始英文摘要。")}</p>
+      </div>
+
+      <div id="rc-bibtex-pane" class="${state.paperDetailMode === "bibtex" ? "" : "hidden"}">
+        <pre class="code-box mono" style="font-size:12.4px;">${esc(p.bibtex || "")}</pre>
       </div>`;
 
     $("#rc-copy-bib").addEventListener("click", () => copyText(p.bibtex || "", "已复制该篇 BibTeX"));
@@ -811,12 +938,16 @@
   }
 
   function jumpToAgentWithPrompt(promptText) {
-    switchView("compare");
-    switchQaMode("agent");
+    if (state.activeView === "home") {
+      switchView("library");
+    }
+    state.rightOpen = true;
+    state.rightUserOverride = true;
+    updateShellLayout();
     const inp = $("#chat-input");
     if (inp) {
       inp.value = promptText;
-      inp.scrollIntoView({ behavior: "smooth", block: "center" });
+      inp.focus();
     }
     sendAgentChat(promptText);
   }
@@ -2188,17 +2319,87 @@
 
   // -------------------- Event Bindings & Bootstrap --------------------
   function bindEvents() {
-    $("#brand-home").onclick = () => switchView("library");
+    $("#brand-home").onclick = () => switchView("home");
     $$(".nav-tab").forEach((b) => (b.onclick = () => switchView(b.dataset.view)));
     document.body.addEventListener("click", (e) => { const g = e.target.closest("[data-goto]"); if (g) switchView(g.dataset.goto); });
+
+    // Left / Right Collapsible Rail Toggles (Option A Shell)
+    $("#btn-toggle-left").onclick = () => {
+      state.leftOpen = !state.leftOpen;
+      if (window.innerWidth <= 1180 && state.leftOpen) state.rightOpen = false;
+      updateShellLayout();
+    };
+    $("#btn-toggle-right").onclick = () => {
+      state.rightOpen = !state.rightOpen;
+      if (window.innerWidth >= 1180) state.rightUserOverride = state.rightOpen;
+      if (window.innerWidth <= 1180 && state.rightOpen) state.leftOpen = false;
+      updateShellLayout();
+      if (state.rightOpen) $("#chat-input")?.focus();
+    };
+    $("#btn-close-left").onclick = () => { state.leftOpen = false; updateShellLayout(); };
+    $("#btn-close-right").onclick = () => {
+      state.rightOpen = false;
+      if (window.innerWidth >= 1180) state.rightUserOverride = false;
+      updateShellLayout();
+    };
+    $("#drawer-backdrop").onclick = () => {
+      state.leftOpen = false;
+      state.rightOpen = false;
+      updateShellLayout();
+    };
+    window.addEventListener("resize", () => updateShellLayout());
+
+    // Command Stage Home (Option C Entry -> Drills into Option A Workspace)
+    const submitHomePrompt = () => {
+      const ta = $("#home-prompt-input");
+      const text = (ta?.value || "").trim();
+      if (!text) {
+        switchView("library");
+        state.rightOpen = true;
+        updateShellLayout();
+        $("#chat-input")?.focus();
+        return;
+      }
+      ta.value = "";
+      switchView("library");
+      state.rightOpen = true;
+      updateShellLayout();
+      sendAgentChat(text);
+    };
+    $("#home-btn-send").onclick = submitHomePrompt;
+    $("#home-prompt-input").onkeydown = (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        submitHomePrompt();
+      }
+    };
+    $("#home-btn-upload").onclick = () => openImportModal("upload");
+    $("#home-btn-arxiv").onclick = () => openImportModal("arxiv");
+    $("#home-btn-paste").onclick = () => openImportModal("paste");
+    $("#home-btn-tools").onclick = () => {
+      state.rightUserOverride = true;
+      switchView("library");
+      state.rightOpen = true;
+      updateShellLayout();
+      $("#agent-toolbox")?.classList.remove("hidden");
+    };
+    $("#home-quick-row").onclick = (e) => {
+      const b = e.target.closest("[data-home-go]");
+      if (!b) return;
+      const target = b.dataset.homeGo;
+      if (target === "compare") switchView("compare");
+      else if (target === "studio-ideas") { switchView("studio"); switchStudioMode("ideas"); }
+      else if (target === "studio-review") { switchView("studio"); switchStudioMode("review"); }
+      else if (target === "slides") { switchView("library"); openExportGenerator("slides", "group_meeting"); }
+    };
 
     // Library
     $("#btn-open-upload").onclick = () => openImportModal("upload");
     $("#btn-open-arxiv").onclick = () => openImportModal("arxiv");
     $("#btn-open-paste").onclick = () => openImportModal("paste");
     $("#lib-filter-input").oninput = renderLibraryList;
-    $("#btn-sel-all").onclick = async () => { state.papers.forEach((p) => (p.selected = true)); await fetch("/api/papers/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, selected: true }) }); state.ideasKey = ""; state.reviewKey = ""; renderLibraryList(); };
-    $("#btn-sel-none").onclick = async () => { state.papers.forEach((p) => (p.selected = false)); await fetch("/api/papers/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, selected: false }) }); state.ideasKey = ""; state.reviewKey = ""; renderLibraryList(); };
+    $("#btn-sel-all").onclick = async () => { state.papers.forEach((p) => (p.selected = true)); await fetch("/api/papers/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, selected: true }) }); state.ideasKey = ""; state.reviewKey = ""; renderHomePapers(); renderLibraryList(); if (state.activeView === "compare") renderCompareMatrix(); };
+    $("#btn-sel-none").onclick = async () => { state.papers.forEach((p) => (p.selected = false)); await fetch("/api/papers/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, selected: false }) }); state.ideasKey = ""; state.reviewKey = ""; renderHomePapers(); renderLibraryList(); if (state.activeView === "compare") renderCompareMatrix(); };
 
     // Import Modal
     $("#close-import-btn").onclick = () => $("#import-modal").classList.add("hidden");
@@ -2223,7 +2424,12 @@
     $("#btn-toggle-toolbox").onclick = () => $("#agent-toolbox").classList.toggle("hidden");
     $("#btn-reset-chat").onclick = resetAgentChat;
     $("#btn-send-chat").onclick = () => sendAgentChat();
-    $("#chat-input").onkeydown = (e) => { if (e.key === "Enter") sendAgentChat(); };
+    $("#chat-input").onkeydown = (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendAgentChat();
+      }
+    };
     $("#chat-prompts").onclick = (e) => { const b = e.target.closest(".chip"); if (b) sendAgentChat(b.dataset.cq); };
     $("#btn-run-qa").onclick = () => runQA();
     $("#qa-input").onkeydown = (e) => { if (e.key === "Enter") runQA(); };
@@ -2298,6 +2504,18 @@
     $("#btn-save-cfg").onclick = saveConfig;
 
     document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (state.activeView === "home") {
+          $("#home-prompt-input")?.focus();
+        } else {
+          state.rightOpen = true;
+          if (window.innerWidth >= 1180) state.rightUserOverride = true;
+          updateShellLayout();
+          $("#chat-input")?.focus();
+        }
+        return;
+      }
       if (e.key === "Escape") {
         $("#config-modal").classList.add("hidden");
         $("#import-modal").classList.add("hidden");
@@ -2323,8 +2541,10 @@
   function renderToolbox() {
     const grid = $("#agent-toolbox-grid");
     const cnt = $("#toolbox-count");
+    const homeCnt = $("#home-tool-count");
     if (!grid) return;
     if (cnt) cnt.textContent = `${state.enabledTools.size}/${state.agentTools.length}`;
+    if (homeCnt) homeCnt.textContent = `${state.enabledTools.size} 工具已就绪`;
     grid.innerHTML = state.agentTools
       .map((t) => {
         const checked = state.enabledTools.has(t.name) ? "checked" : "";
@@ -2346,30 +2566,39 @@
       if (cb.checked) state.enabledTools.add(cb.dataset.tool);
       else state.enabledTools.delete(cb.dataset.tool);
       if (cnt) cnt.textContent = `${state.enabledTools.size}/${state.agentTools.length}`;
+      if (homeCnt) homeCnt.textContent = `${state.enabledTools.size} 工具已就绪`;
     };
   }
 
   function switchQaMode(mode) {
-    state.qaMode = mode === "rag" ? "rag" : "agent";
+    state.qaMode = mode === "rag" ? "rag" : "matrix";
     $$("#qa-mode-switcher .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.qamode === state.qaMode));
-    $("#qa-agent-pane").classList.toggle("hidden", state.qaMode !== "agent");
-    $("#qa-rag-pane").classList.toggle("hidden", state.qaMode !== "rag");
+    $("#cmp-matrix-pane")?.classList.toggle("hidden", state.qaMode !== "matrix");
+    $("#qa-rag-pane")?.classList.toggle("hidden", state.qaMode !== "rag");
   }
 
   function renderChatEvidences(evidences) {
     state.chatActiveEvidences = evidences || [];
-    $("#chat-ev-count").textContent = `${state.chatActiveEvidences.length} 条`;
+    const drawer = $("#chat-ev-drawer");
+    const cntEl = $("#chat-ev-count");
+    if (cntEl) cntEl.textContent = `${state.chatActiveEvidences.length} 条`;
     const box = $("#chat-ev-list");
+    if (!box) return;
     if (!state.chatActiveEvidences.length) {
-      box.innerHTML = `<div class="muted-text" style="font-size:12px;padding:14px 4px;line-height:1.6;">本轮未产生论文片段引用（如 arXiv 检索或单句关系抽取）；提问论文细节后这里会展示可溯源原话。</div>`;
+      if (drawer) {
+        drawer.open = false;
+        drawer.classList.add("hidden");
+      }
+      box.innerHTML = "";
       return;
     }
+    drawer?.classList.remove("hidden");
     box.innerHTML = state.chatActiveEvidences
       .map(
         (ev, idx) => `
-      <div class="ev-card" id="chat-ev-${idx}" data-cite="${ev.cite}">
+      <div class="ev-card" id="chat-ev-${idx}" data-cite="${ev.cite}" style="cursor:pointer;" title="点击在中栏打开该论文">
         <div class="ev-head">
-          <span class="mono" style="color:#1e40af;font-weight:700;">[${ev.cite}]</span>
+          <span class="mono" style="color:var(--primary);font-weight:700;">[${ev.cite}]</span>
           <span class="ev-sec">${esc(ev.section || "正文")}</span>
         </div>
         <div class="ev-title">${esc(ev.title || "")}</div>
@@ -2377,9 +2606,35 @@
       </div>`
       )
       .join("");
+    box.onclick = (e) => {
+      const card = e.target.closest(".ev-card[data-cite]");
+      if (card) focusCitedPaperInCenter(Number(card.dataset.cite));
+    };
+  }
+
+  function focusCitedPaperInCenter(citeNum) {
+    const sel = getSelectedPapers();
+    const target = sel[Number(citeNum) - 1];
+    if (!target) return false;
+    state.activePaperId = target.id;
+    renderLibraryList();
+    renderReadingCard();
+    if (state.activeView !== "library") {
+      state.rightUserOverride = true;
+      switchView("library");
+      state.rightOpen = true;
+      updateShellLayout();
+    }
+    showToast(`已在中栏定位至 [${citeNum}] ${target.title_zh || target.title}`);
+    return true;
   }
 
   function highlightChatCite(citeNum) {
+    const drawer = $("#chat-ev-drawer");
+    if (drawer && state.chatActiveEvidences.length) {
+      drawer.open = true;
+      $$("#chat-thread .trace-box[open]").forEach((d) => { d.open = false; });
+    }
     const cards = $$("#chat-ev-list .ev-card");
     let firstMatch = null;
     cards.forEach((c) => {
@@ -2394,9 +2649,8 @@
     });
     if (firstMatch) {
       firstMatch.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    } else {
-      showToast(`第 [${citeNum}] 篇论文已在上方对比矩阵中列出`);
     }
+    focusCitedPaperInCenter(citeNum);
   }
 
   function renderChatThread() {
@@ -2501,12 +2755,13 @@
             </div>`
           : "";
 
+        const shortEng = (m.engine_used || "").replace("规划器 (真实工具调用)", "").trim();
         return `
         <div class="chat-msg assistant" data-mi="${mi}">
-          <div class="chat-role-meta">
-            <strong>SciGraph Agent</strong>
-            <span class="mono">· ${esc(m.engine_used || "")}</span>
-            ${(m.evidences || []).length ? `<button class="text-btn" data-show-ev="${mi}" type="button" style="font-size:10.8px;">查看本轮 ${m.evidences.length} 条证据</button>` : ""}
+          <div class="chat-role-meta dock-role-meta">
+            <strong style="flex-shrink:0;">Agent</strong>
+            <span class="mono dock-eng-tag" title="${esc(m.engine_used || "")}">${esc(shortEng)}</span>
+            ${(m.evidences || []).length ? `<button class="text-btn dock-ev-btn" data-show-ev="${mi}" type="button">证据 (${m.evidences.length})</button>` : ""}
           </div>
           <div class="chat-bubble">
             ${traceHtml}
@@ -2534,7 +2789,11 @@
       const showEv = e.target.closest("[data-show-ev]");
       if (showEv) {
         const msgObj = state.chatMessages[Number(showEv.dataset.showEv)];
-        if (msgObj) renderChatEvidences(msgObj.evidences || []);
+        if (msgObj) {
+          renderChatEvidences(msgObj.evidences || []);
+          const drawer = $("#chat-ev-drawer");
+          if (drawer) drawer.open = true;
+        }
         return;
       }
       const pBtn = e.target.closest("[data-art-prev]");
@@ -2632,21 +2891,24 @@
       renderChatThread();
       renderChatEvidences(res.evidences || []);
       const badge = $("#chat-cite-badge");
+      const hint = $("#chat-cite-hint");
       if (res.citation_check?.cited?.length) {
         badge.classList.remove("hidden", "ok", "bad", "neutral");
         badge.classList.add(res.citation_check.ok ? "ok" : "bad");
         badge.textContent = res.citation_check.ok
-          ? `✓ 引用核验通过 (${res.citation_check.valid.length} 篇)`
-          : `✕ 发现越界引用 [${res.citation_check.invalid.join(",")}]`;
+          ? `引用核验通过 (${res.citation_check.valid.length} 篇)`
+          : `越界引用 [${res.citation_check.invalid.join(",")}]`;
+        hint?.classList.add("hidden");
       } else {
         badge.classList.add("hidden");
+        hint?.classList.remove("hidden");
       }
     } catch (err) {
       state.chatMessages.push({ role: "assistant", content: `请求异常：${err.message}`, steps: [], engine_used: "错误", ms: 0 });
       renderChatThread();
     } finally {
       btn.disabled = false;
-      btn.textContent = "发送指令";
+      btn.textContent = "发送";
     }
   }
 
@@ -2662,6 +2924,7 @@
     state.chatMessages = [];
     state.chatTurnCount = 0;
     $("#chat-cite-badge").classList.add("hidden");
+    $("#chat-cite-hint")?.classList.remove("hidden");
     renderChatThread();
     renderChatEvidences([]);
     showToast("已清空对话与会话记忆");
@@ -2747,7 +3010,7 @@
     renderReadingCard(); // re-render badges now that relMap is ready
 
     const hv = (window.location.hash || "").replace("#", "");
-    switchView(hv || "library", false);
+    switchView(hv || "home", false);
   }
 
   init().catch((err) => console.error("SciGraph v3.0 init failed:", err));

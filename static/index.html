@@ -7,273 +7,220 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <!-- Sticky Editorial Header -->
+  <!-- Sticky Slim Single-Row Header (48px) -->
   <header class="topbar">
     <div class="topbar-inner">
-      <button class="brand" id="brand-home" type="button" aria-label="返回论文库">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
-            <line x1="7.5" y1="8.5" x2="20.5" y2="8.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-            <line x1="7.5" y1="8.5" x2="14" y2="20.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-            <line x1="20.5" y1="8.5" x2="14" y2="20.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-            <circle cx="7.5" cy="8.5" r="3" fill="#ffffff" stroke="currentColor" stroke-width="1.9"/>
-            <circle cx="20.5" cy="8.5" r="3" fill="#1E40AF" stroke="currentColor" stroke-width="1.9"/>
-            <circle cx="14" cy="20.5" r="3" fill="#047857" stroke="currentColor" stroke-width="1.9"/>
-          </svg>
-        </span>
-        <span class="brand-text">
-          <span class="brand-name">SciGraph <span class="version-tag">v3.5</span></span>
-          <span class="brand-sub">论文阅读 · 综述 · 开题创新助手</span>
-        </span>
-      </button>
+      <div class="topbar-left">
+        <button class="rail-toggle hidden" id="btn-toggle-left" type="button" title="收起或展开论文库" aria-label="收起或展开论文库" aria-expanded="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+        </button>
+        <button class="brand" id="brand-home" type="button" aria-label="返回指挥台首页">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" width="18" height="18" fill="none">
+              <line x1="7.5" y1="8.5" x2="20.5" y2="8.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <line x1="7.5" y1="8.5" x2="14" y2="20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <line x1="20.5" y1="8.5" x2="14" y2="20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="7.5" cy="8.5" r="2.8" fill="#ffffff" stroke="currentColor" stroke-width="2"/>
+              <circle cx="20.5" cy="8.5" r="2.8" fill="#60a5fa" stroke="#ffffff" stroke-width="1.6"/>
+              <circle cx="14" cy="20.5" r="2.8" fill="#34d399" stroke="#ffffff" stroke-width="1.6"/>
+            </svg>
+          </span>
+          <span class="brand-name">SciGraph <span class="version-tag">v4.0</span></span>
+        </button>
+      </div>
 
       <nav class="nav-tabs" role="tablist" aria-label="主导航">
-        <button class="nav-tab active" data-view="library" role="tab" aria-selected="true" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
-          <span>论文库与速读</span>
-        </button>
-        <button class="nav-tab" data-view="compare" role="tab" aria-selected="false" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
-          <span>对比与问答</span>
-        </button>
-        <button class="nav-tab" data-view="studio" role="tab" aria-selected="false" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2Z"/><path d="M9 21h6"/></svg>
-          <span>综述与创新点</span>
-        </button>
-        <button class="nav-tab" data-view="graph" role="tab" aria-selected="false" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6h7M7.2 8.2l3.6 7.5M16.8 8.2l-3.6 7.5"/></svg>
-          <span>关系图谱</span>
-        </button>
-        <button class="nav-tab" data-view="tech" role="tab" aria-selected="false" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-4"/><path d="M12 16V8"/><path d="M17 16v-7"/></svg>
-          <span>技术与实测</span>
-        </button>
+        <button class="nav-tab active" data-view="home" role="tab" aria-selected="true" type="button">首页</button>
+        <button class="nav-tab" data-view="library" role="tab" aria-selected="false" type="button">论文速读</button>
+        <button class="nav-tab" data-view="compare" role="tab" aria-selected="false" type="button">对比矩阵</button>
+        <button class="nav-tab" data-view="studio" role="tab" aria-selected="false" type="button">综述与开题</button>
+        <button class="nav-tab" data-view="graph" role="tab" aria-selected="false" type="button">关系图谱</button>
+        <button class="nav-tab" data-view="tech" role="tab" aria-selected="false" type="button">技术实测</button>
       </nav>
 
       <div class="topbar-actions">
-        <button class="engine-pill tone-amber" id="open-config-btn" type="button" title="点击切换本地显卡模型 / 在线 API / 离线演示模式">
+        <button class="engine-pill tone-amber" id="open-config-btn" type="button" title="切换本地显卡模型、在线 API 或离线演示模式">
           <span class="status-dot" id="header-status-dot"></span>
-          <span id="header-status-text">检测运行模式...</span>
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span id="header-status-text">检测运行模式</span>
+        </button>
+        <button class="rail-toggle rail-toggle-agent hidden" id="btn-toggle-right" type="button" title="收起或展开科研 Agent 面板 (Ctrl+K)" aria-label="收起或展开科研 Agent 面板" aria-expanded="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+          <span>Agent</span>
         </button>
       </div>
     </div>
   </header>
 
-  <main class="main-shell">
-    <!-- ==================== VIEW 1: PAPER LIBRARY & READING CARD (DEFAULT) ==================== -->
-    <section class="view active" id="view-library" aria-label="论文库与速读">
-      <!-- Compact Action Banner -->
-      <div class="welcome-strip card">
-        <div class="welcome-left">
-          <div class="workflow-steps">
-            <span class="wf-badge active">① 导入论文</span>
-            <span class="wf-sep">→</span>
-            <span class="wf-badge" data-goto="compare">② 对比与问答</span>
-            <span class="wf-sep">→</span>
-            <span class="wf-badge" data-goto="studio">③ 写综述 / 挖创新点</span>
-            <span class="wf-sep">→</span>
-            <span class="wf-badge" data-goto="graph">④ 图谱与防幻觉核查</span>
-          </div>
-          <h1 class="welcome-title">一站式科研文献阅读、综述写作与开题创新工作台</h1>
-          <p class="welcome-sub">上传本地 PDF、在线搜索 arXiv 真论文或粘贴摘要，自动提炼结构化速读卡、横向对比表、带 <code>[1]</code> 引用的 <em>Related Work</em> 与可执行开题创新点。</p>
-        </div>
-        <div class="welcome-actions">
-          <button class="btn btn-primary" id="btn-open-upload" type="button">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>上传 PDF / TXT</span>
-          </button>
-          <button class="btn btn-secondary" id="btn-open-arxiv" type="button">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <span>搜 arXiv 真论文</span>
-          </button>
-          <button class="btn btn-secondary" id="btn-open-paste" type="button">+ 粘贴摘要</button>
-        </div>
+  <!-- A + C Unified Application Shell -->
+  <div class="app-shell is-home" id="app-shell">
+    <!-- Left Collapsible Rail: Global Paper Library -->
+    <aside class="left-rail" id="left-rail" aria-label="已导入论文列表">
+      <div class="rail-head">
+        <span class="lib-count" id="lib-selected-stat">已选 0 / 0 篇</span>
+        <button class="icon-only-btn mobile-only" id="btn-close-left" type="button" aria-label="关闭论文库">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
-
-      <!-- Starter Packs Switcher + Quick Next Actions -->
-      <div class="pack-bar">
-        <div class="pack-bar-left">
-          <span class="pack-label">一键载入主题论文包：</span>
-          <div class="pack-chips" id="pack-chips"></div>
-        </div>
-        <div class="pack-bar-right">
-          <button class="btn btn-sm btn-secondary" type="button" data-goto="compare">横向对比与问答 →</button>
-          <button class="btn btn-sm btn-primary" type="button" data-goto="studio">写综述 &amp; 挖创新点 →</button>
-        </div>
+      <div class="rail-import-row">
+        <button class="btn btn-primary btn-sm" id="btn-open-upload" type="button" style="flex:1;">
+          <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>导入 PDF</span>
+        </button>
+        <button class="btn btn-secondary btn-sm" id="btn-open-arxiv" type="button">搜 arXiv</button>
       </div>
+      <div class="rail-controls">
+        <select id="pack-select" class="rail-select" aria-label="切换预置主题论文包"></select>
+        <input id="lib-filter-input" class="rail-search" type="text" placeholder="筛选标题、作者、标签" />
+      </div>
+      <div class="lib-list" id="lib-list"></div>
+      <div class="rail-foot">
+        <div class="lib-side-btns">
+          <button class="text-btn" id="btn-sel-all" type="button">全选</button>
+          <button class="text-btn" id="btn-sel-none" type="button">清空</button>
+        </div>
+        <button class="text-btn" id="btn-open-paste" type="button">粘贴摘要</button>
+      </div>
+    </aside>
 
-      <!-- Master-Detail Paper Library -->
-      <div class="library-grid">
-        <aside class="card lib-sidebar" aria-label="已导入论文列表">
-          <div class="lib-side-head">
-            <span class="lib-count" id="lib-selected-stat">已勾选 0 / 0 篇</span>
-            <div class="lib-side-btns">
-              <button class="text-btn" id="btn-sel-all" type="button">全选</button>
-              <button class="text-btn" id="btn-sel-none" type="button">清空勾选</button>
+    <!-- Center Scrollable Main Stage -->
+    <main class="center-stage" id="center-stage">
+      <!-- ==================== VIEW 0: COMMAND STAGE HOME (OPTION C) ==================== -->
+      <section class="view active" id="view-home" aria-label="指挥台首页">
+        <div class="home-stage">
+          <div class="home-hero">
+            <h1 class="home-title">今天想读哪几篇论文，或挖什么创新点？</h1>
+            <p class="home-sub" id="home-context-sub">基于当前已选论文回答并核验引用编号，支持上传 PDF、联网检索 arXiv 与导出综述及 PPT 大纲</p>
+
+            <div class="home-composer">
+              <textarea id="home-prompt-input" rows="2" placeholder="输入问题或任务，例如：对比第 1 篇和第 2 篇的方法与局限，或补搜 3 篇最新量化论文"></textarea>
+              <div class="home-composer-foot">
+                <div class="home-composer-actions">
+                  <button class="btn btn-secondary btn-sm" id="home-btn-upload" type="button">
+                    <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span>上传 PDF</span>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" id="home-btn-arxiv" type="button">
+                    <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <span>搜 arXiv</span>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" id="home-btn-paste" type="button">粘贴摘要</button>
+                  <button class="home-tool-pill" id="home-btn-tools" type="button">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg>
+                    <span id="home-tool-count">7 工具已就绪</span>
+                  </button>
+                </div>
+                <button class="btn btn-dark btn-sm home-send-btn" id="home-btn-send" type="button">开始分析</button>
+              </div>
+            </div>
+
+            <div class="home-quick-row" id="home-quick-row">
+              <button class="chip" data-home-go="compare" type="button">生成横向对比矩阵</button>
+              <button class="chip" data-home-go="studio-ideas" type="button">提炼研究空白与创新点</button>
+              <button class="chip" data-home-go="studio-review" type="button">撰写 Related Work 与 BibTeX</button>
+              <button class="chip" data-home-go="slides" type="button">导出组会 PPT 大纲</button>
             </div>
           </div>
-          <div class="lib-search-wrap">
-            <input id="lib-filter-input" type="text" placeholder="筛选标题、作者、标签..." />
-          </div>
-          <div class="lib-list" id="lib-list"></div>
-        </aside>
 
-        <article class="card lib-detail" id="lib-detail">
-          <div class="empty-state">请从左侧选择一篇论文查看结构化速读卡，或点击上方导入新论文。</div>
+          <div class="home-papers-wrap">
+            <div class="home-papers-head">
+              <span class="home-papers-label">当前上下文文献（点击任意篇直接进入三栏精读工作台）</span>
+              <div class="pack-chips" id="pack-chips"></div>
+            </div>
+            <div class="home-paper-grid" id="home-paper-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 1: PURE READING & SECTION CANVAS (OPTION A CENTER) ==================== -->
+      <section class="view" id="view-library" aria-label="论文速读">
+        <article class="reading-sheet" id="lib-detail">
+          <div class="empty-state">从左侧选择一篇论文查看速读与章节定位，或导入新论文。</div>
         </article>
-      </div>
-    </section>
+      </section>
 
-    <!-- ==================== VIEW 2: COMPARISON MATRIX & RAG QA ==================== -->
-    <section class="view" id="view-compare" aria-label="对比与问答">
-      <div class="view-header">
-        <div>
-          <div class="section-eyebrow">Elicit 对比矩阵 · PaperQA2 引用问答</div>
-          <h2 class="view-title">多篇论文横向对比与原文问答</h2>
-        </div>
-        <div class="view-header-meta">
-          <span class="sel-pill" id="cmp-sel-badge">当前参与：0 篇论文</span>
-          <button class="icon-btn" id="btn-export-cmp-md" type="button">导出 Markdown</button>
-          <button class="icon-btn" id="btn-export-cmp-csv" type="button">导出 CSV (Excel)</button>
-        </div>
-      </div>
-
-      <!-- Comparison Matrix Table -->
-      <div class="card table-card">
-        <div class="panel-head">
-          <div>
-            <h3>横向对比矩阵表</h3>
-            <span class="panel-sub">自动对齐已勾选论文的「痛点 / 方法 / 数据集与指标 / 局限性（创新突破口）」，如需增减论文可回「论文库」勾选</span>
-          </div>
-        </div>
-        <div class="table-scroll">
-          <table class="acad-table cmp-table">
-            <thead>
-              <tr>
-                <th style="width:48px;">编号</th>
-                <th style="min-width:190px;">论文与年份</th>
-                <th style="min-width:190px;">要解决的痛点</th>
-                <th style="min-width:210px;">核心方法与模块</th>
-                <th style="min-width:190px;">数据集与关键指标</th>
-                <th style="min-width:210px;">主要局限（可改进点）</th>
-              </tr>
-            </thead>
-            <tbody id="cmp-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Grounded Multi-Paper RAG Q&A & Multi-Turn Tool-Calling Agent -->
-      <div class="card qa-card">
-        <div class="panel-head qa-top-head">
-          <div>
-            <h3>科研精读 Agent 对话与原文问答（带 <code>[1]</code> <code>[2]</code> 引用核查）</h3>
-            <span class="panel-sub">参考 ModelScope-Agent 工具调用范式：支持多轮记忆追问、7 个真实可开关工具与透明执行轨迹；也可切换单轮快速检索</span>
-          </div>
-          <div class="segmented" id="qa-mode-switcher" role="tablist" aria-label="问答模式切换">
-            <button class="seg-btn active" data-qamode="agent" type="button">多轮智能体对话</button>
-            <button class="seg-btn" data-qamode="rag" type="button">单轮原文速查</button>
-          </div>
-        </div>
-
-        <!-- Mode A: Multi-Turn Tool-Calling Agent -->
-        <div id="qa-agent-pane">
-          <div class="agent-bar">
-            <div class="agent-bar-left">
-              <button class="icon-btn" id="btn-toggle-toolbox" type="button">⚙ 工具箱 (<span id="toolbox-count">7/7</span>)</button>
-              <span class="sel-pill" id="chat-mem-pill">会话记忆：0 轮</span>
-              <span class="verdict-badge neutral hidden" id="chat-cite-badge"></span>
+      <!-- ==================== VIEW 2: COMPARISON MATRIX & QUICK RAG ==================== -->
+      <section class="view" id="view-compare" aria-label="对比矩阵">
+        <div class="ws-inner">
+          <div class="view-header">
+            <div>
+              <h2 class="view-title">多篇论文横向对比</h2>
+              <p class="view-desc">对齐已选论文的痛点、核心方法、实验指标与主要局限；需要连续追问请使用右侧 Agent 面板</p>
             </div>
-            <button class="text-btn" id="btn-reset-chat" type="button">清空对话记忆</button>
-          </div>
-
-          <div class="toolbox-panel hidden" id="agent-toolbox">
-            <div class="toolbox-head">
-              <span class="mono-label">TOOL_REGISTRY · 已注册工具（勾选控制 Agent 可调用的能力）</span>
-              <span class="muted-text" style="font-size:11.5px;">支持本地离线规则规划 / 云端 LLM 自主 ReAct 调用</span>
-            </div>
-            <div class="toolbox-grid" id="agent-toolbox-grid"></div>
-          </div>
-
-          <div class="chat-layout">
-            <div class="chat-main">
-              <div class="chat-thread" id="chat-thread"></div>
-              <div class="preset-chips" id="chat-prompts" style="margin-top: 8px;">
-                <button class="chip" data-cq="对比一下第 1 篇和第 2 篇的方法与局限" type="button">对比第 1 篇和第 2 篇</button>
-                <button class="chip" data-cq="先查这些论文的局限性，再帮我挖开题创新点" type="button">查局限 + 挖创新点（2步联调）</button>
-                <button class="chip" data-cq="帮我联网去 arXiv 补搜 3 篇最新相关论文" type="button">联网补搜 arXiv 论文</button>
-                <button class="chip" data-cq="帮我生成一份组会论文精读 PPT 大纲" type="button">生成组会 PPT 大纲</button>
-                <button class="chip" data-cq="抽关系: In this paper, [[ MWC-Net ]] improves << hyperspectral image compression >>." type="button">调用专家模型抽关系</button>
+            <div class="view-header-meta">
+              <span class="sel-pill" id="cmp-sel-badge">已选 0 篇</span>
+              <div class="segmented" id="qa-mode-switcher" role="tablist" aria-label="对比视图切换">
+                <button class="seg-btn active" data-qamode="matrix" type="button">对比矩阵</button>
+                <button class="seg-btn" data-qamode="rag" type="button">单轮原文速查</button>
               </div>
-              <div class="search-row" style="margin-top: 8px;">
-                <div class="input-icon-wrap">
-                  <svg class="input-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                  <input id="chat-input" type="text" placeholder="连续追问或下达任务，如：展开第 2 篇的方法细节 / 刚才那两篇怎么结合 / 生成开题答辩 PPT..." />
+              <button class="icon-btn" id="btn-export-cmp-md" type="button">导出 Markdown</button>
+              <button class="icon-btn" id="btn-export-cmp-csv" type="button">导出 CSV</button>
+            </div>
+          </div>
+
+          <!-- Sub-pane A: Full-width Comparison Matrix -->
+          <div class="flat-panel" id="cmp-matrix-pane">
+            <div class="table-scroll">
+              <table class="acad-table cmp-table">
+                <thead>
+                  <tr>
+                    <th style="width:52px;">编号</th>
+                    <th style="min-width:190px;">论文与年份</th>
+                    <th style="min-width:190px;">要解决的痛点</th>
+                    <th style="min-width:210px;">核心方法与模块</th>
+                    <th style="min-width:190px;">数据集与关键指标</th>
+                    <th style="min-width:210px;">主要局限（可改进点）</th>
+                  </tr>
+                </thead>
+                <tbody id="cmp-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sub-pane B: Single-Turn Grounded RAG Q&A (preserved from v3.0) -->
+          <div class="flat-panel hidden" id="qa-rag-pane">
+            <div class="rag-head-row">
+              <span class="muted-text" style="font-size:13px;">单轮双语 BM25 快速查证，返回带出处编号的精炼证据卡片</span>
+              <span class="verdict-badge neutral hidden" id="qa-cite-badge"></span>
+            </div>
+            <div class="search-row">
+              <div class="input-icon-wrap">
+                <svg class="input-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input id="qa-input" type="text" placeholder="用中文或英文提问，例如：这几篇论文各自最大的局限是什么？" />
+              </div>
+              <button class="btn btn-primary" id="btn-run-qa" type="button">提问并查证</button>
+            </div>
+
+            <div class="preset-chips" id="qa-prompts" style="margin-top: 10px;">
+              <button class="chip" data-q="这几篇论文各自最大的缺点和局限是什么？" type="button">各自的缺点与局限</button>
+              <button class="chip" data-q="横向对比一下这些方法的核心区别与优缺点" type="button">对比核心区别与优缺点</button>
+              <button class="chip" data-q="整理它们用到的数据集和关键实验指标" type="button">汇总数据集与指标</button>
+              <button class="chip" data-q="如果只有单张显卡，这些方案该如何取舍或结合？" type="button">单卡如何取舍与结合</button>
+            </div>
+
+            <div class="qa-result-grid hidden" id="qa-result-grid">
+              <div class="qa-answer-pane">
+                <div class="qa-pane-head">
+                  <span class="mono-label">回答结果（点击编号定位右侧原文）</span>
+                  <span class="mono muted-text" id="qa-meta"></span>
                 </div>
-                <button class="btn btn-primary" id="btn-send-chat" type="button">发送指令</button>
+                <div class="md-body" id="qa-answer-body"></div>
               </div>
-            </div>
-
-            <aside class="chat-ev-pane" aria-label="对话引用证据">
-              <div class="qa-pane-head">
-                <span class="mono-label">本轮调用的原文证据</span>
-                <span class="mono muted-text" id="chat-ev-count">0 条</span>
-              </div>
-              <div class="evidence-cards" id="chat-ev-list">
-                <div class="muted-text" style="font-size:12px;padding:14px 4px;line-height:1.6;">
-                  发送问题后，Agent 检索到的章节原话与对比依据会展示在这里；点击回答中的 <code>[1]</code> <code>[2]</code> 可高亮溯源。
+              <div class="qa-evidence-pane">
+                <div class="qa-pane-head">
+                  <span class="mono-label">原文证据片段</span>
                 </div>
+                <div class="evidence-cards" id="qa-evidence-list"></div>
               </div>
-            </aside>
-          </div>
-        </div>
-
-        <!-- Mode B: Single-Turn Grounded RAG Q&A -->
-        <div class="hidden" id="qa-rag-pane">
-          <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
-            <span class="verdict-badge neutral hidden" id="qa-cite-badge"></span>
-          </div>
-          <div class="search-row">
-            <div class="input-icon-wrap">
-              <svg class="input-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              <input id="qa-input" type="text" placeholder="用中文或英文提问，如：这几篇论文各自最大的缺点和局限是什么？它们怎么选？" />
-            </div>
-            <button class="btn btn-primary" id="btn-run-qa" type="button">提问并查证</button>
-          </div>
-
-          <div class="preset-chips" id="qa-prompts" style="margin-top: 10px;">
-            <button class="chip" data-q="这几篇论文各自最大的缺点和局限是什么？" type="button">各自的缺点与局限？</button>
-            <button class="chip" data-q="横向对比一下这些方法的核心区别与优缺点" type="button">对比核心区别与优缺点</button>
-            <button class="chip" data-q="整理它们用到的数据集和关键实验指标" type="button">汇总数据集与指标</button>
-            <button class="chip" data-q="如果只有单张显卡，这些方案该如何取舍或结合？" type="button">单卡如何取舍与结合？</button>
-          </div>
-
-          <div class="qa-result-grid hidden" id="qa-result-grid">
-            <div class="qa-answer-pane">
-              <div class="qa-pane-head">
-                <span class="mono-label">回答结果（点击 [1] 定位右侧原文）</span>
-                <span class="mono muted-text" id="qa-meta"></span>
-              </div>
-              <div class="md-body" id="qa-answer-body"></div>
-            </div>
-            <div class="qa-evidence-pane">
-              <div class="qa-pane-head">
-                <span class="mono-label">检索到的原文证据片段</span>
-              </div>
-              <div class="evidence-cards" id="qa-evidence-list"></div>
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
     <!-- ==================== VIEW 3: RELATED WORK & IDEA MINING STUDIO ==================== -->
     <section class="view" id="view-studio" aria-label="综述与创新点">
       <div class="view-header">
         <div>
-          <div class="section-eyebrow">写论文 · 做开题 · 找创新点</div>
-          <h2 class="view-title">开题创新点挖掘 &amp; Related Work 综述写作</h2>
+          <h2 class="view-title">开题创新点挖掘与综述写作</h2>
         </div>
         <div class="segmented" id="studio-switcher" role="tablist" aria-label="写作与创新模式切换">
           <button class="seg-btn active" data-studio="ideas" type="button">开题与创新点挖掘</button>
@@ -302,23 +249,20 @@
 
         <div id="idea-output">
           <!-- Timeline -->
-          <div class="section-block" style="margin-top: 18px;">
-            <div class="section-eyebrow">STEP 1 · EVOLUTION TIMELINE</div>
-            <h3 class="sub-section-title">技术演进脉络（后一篇如何改进前一篇？）</h3>
+          <div class="section-block" style="margin-top: 22px;">
+            <h3 class="sub-section-title">1. 技术演进脉络</h3>
             <div class="timeline-row" id="idea-timeline"></div>
           </div>
 
           <!-- Cross-Paper Research Gaps -->
-          <div class="section-block" style="margin-top: 22px;">
-            <div class="section-eyebrow">STEP 2 · RESEARCH GAPS</div>
-            <h3 class="sub-section-title">提炼出的共性研究空白（能发论文的真痛点）</h3>
+          <div class="section-block" style="margin-top: 26px;">
+            <h3 class="sub-section-title">2. 共性研究空白</h3>
             <div class="gaps-grid" id="idea-gaps"></div>
           </div>
 
           <!-- Actionable Innovation Ideas -->
-          <div class="section-block" style="margin-top: 22px;">
-            <div class="section-eyebrow">STEP 3 · ACTIONABLE PROPOSALS</div>
-            <h3 class="sub-section-title">备选开题 / 论文创新点与实验设计</h3>
+          <div class="section-block" style="margin-top: 26px;">
+            <h3 class="sub-section-title">3. 备选开题创新点与实验设计</h3>
             <div class="ideas-stack" id="idea-cards"></div>
           </div>
         </div>
@@ -384,8 +328,7 @@
     <section class="view" id="view-graph" aria-label="关系图谱">
       <div class="view-header">
         <div>
-          <div class="section-eyebrow">大小模型协同 · 底层专家抽取与防幻觉工具</div>
-          <h2 class="view-title">科研概念关系图谱 &amp; LangGraph 自检引擎</h2>
+          <h2 class="view-title">科研概念关系图谱与自检引擎</h2>
         </div>
         <div class="segmented" id="graph-mode-switcher" role="tablist">
           <button class="seg-btn active" data-gmode="library" type="button">当前论文库图谱</button>
@@ -564,8 +507,7 @@
     <section class="view" id="view-tech" aria-label="技术与实测">
       <div class="view-header">
         <div>
-          <div class="section-eyebrow">大小模型协同架构 · 100% RTX 4090 真实数据</div>
-          <h2 class="view-title">技术原理、微调消融与 vLLM FP8 压测报告</h2>
+          <h2 class="view-title">技术原理、微调消融与 vLLM FP8 压测</h2>
         </div>
         <div class="protocol-pills">
           <span class="proto-pill">Qwen2.5-7B-Instruct</span>
@@ -708,14 +650,72 @@
         <div class="rel-guide-grid" id="overview-relations"></div>
       </div>
     </section>
-  </main>
+      <footer class="footer">
+        <div class="footer-inner">
+          <span><strong>SciGraph v4.0</strong> · 科研文献阅读、综述写作与开题创新工作台</span>
+          <span class="mono footer-runtime" id="footer-runtime"></span>
+        </div>
+      </footer>
+    </main>
 
-  <footer class="footer">
-    <div class="footer-inner">
-      <span><strong>SciGraph v3.5</strong> · 真实论文阅读、综述写作与开题创新助手（大小模型协同架构）</span>
-      <span class="mono footer-runtime" id="footer-runtime"></span>
-    </div>
-  </footer>
+    <!-- Right Dockable Rail: Persistent Multi-Turn Tool-Calling Agent (Option A Right Pane) -->
+    <aside class="right-rail" id="right-rail" aria-label="科研精读 Agent">
+      <div class="dock-head">
+        <div class="dock-head-text">
+          <div class="dock-title">科研精读 Agent</div>
+          <div class="dock-sub" id="chat-mem-pill">会话记忆 0 轮 · Ctrl+K 呼出</div>
+        </div>
+        <div class="dock-head-actions">
+          <button class="icon-btn dock-tool-btn" id="btn-toggle-toolbox" type="button" title="开关已注册 Agent 工具">
+            <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg>
+            <span id="toolbox-count">7/7</span>
+          </button>
+          <button class="text-btn" id="btn-reset-chat" type="button" title="清空当前多轮记忆">清空</button>
+          <button class="icon-only-btn" id="btn-close-right" type="button" title="收起 Agent 面板" aria-label="收起 Agent 面板">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="toolbox-panel dock-toolbox hidden" id="agent-toolbox">
+        <div class="toolbox-head">
+          <span class="dock-section-label">已注册工具</span>
+          <span class="muted-text" style="font-size:11px;">勾选控制调用权限</span>
+        </div>
+        <div class="toolbox-grid dock-toolbox-grid" id="agent-toolbox-grid"></div>
+      </div>
+
+      <div class="chat-thread dock-thread" id="chat-thread"></div>
+
+      <details class="dock-ev-drawer hidden" id="chat-ev-drawer">
+        <summary>
+          <span>本轮引用证据</span>
+          <span class="mono" id="chat-ev-count">0 条</span>
+        </summary>
+        <div class="evidence-cards dock-ev-list" id="chat-ev-list"></div>
+      </details>
+
+      <div class="dock-footer">
+        <div class="preset-chips dock-prompts" id="chat-prompts">
+          <button class="chip" data-cq="对比一下第 1 篇和第 2 篇的方法与局限" type="button">对比前 2 篇</button>
+          <button class="chip" data-cq="先查这些论文的局限性，再帮我挖开题创新点" type="button">查局限挖创新点</button>
+          <button class="chip" data-cq="帮我联网去 arXiv 补搜 3 篇最新相关论文" type="button">补搜 arXiv</button>
+          <button class="chip" data-cq="帮我生成一份组会论文精读 PPT 大纲" type="button">组会 PPT</button>
+          <button class="chip" data-cq="抽关系: In this paper, [[ MWC-Net ]] improves << hyperspectral image compression >>." type="button">抽概念关系</button>
+        </div>
+        <div class="dock-composer">
+          <textarea id="chat-input" rows="2" placeholder="围绕当前论文追问，Enter 发送（Shift+Enter 换行）"></textarea>
+          <div class="dock-composer-foot">
+            <span class="dock-cite-note" id="chat-cite-hint">点 [1] 联动定位原文</span>
+            <span class="verdict-badge neutral hidden" id="chat-cite-badge"></span>
+            <button class="btn btn-primary btn-sm" id="btn-send-chat" type="button">发送</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="drawer-backdrop hidden" id="drawer-backdrop"></div>
+  </div>
 
   <!-- Toast & Tooltip -->
   <div class="toast hidden" id="toast" role="status"></div>
