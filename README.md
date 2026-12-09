@@ -1,5 +1,16 @@
+---
+domain:
+- nlp
+tags:
+- chatbot
+- document-analysis
+- productivity-tool
+license: MIT License
+---
+
 # SciGraph v3.0 · 科研论文阅读、综述写作与开题创新助手
 
+[![Online Demo](https://img.shields.io/badge/ModelScope-Studio%20%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-624AFF?style=flat-square)](https://www.modelscope.cn/studios/ranranzi/llm-sci-assistant)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-1E40AF?style=flat-square)](https://www.python.org/)
 [![Base Model](https://img.shields.io/badge/Model-Qwen2.5--7B--Instruct-047857?style=flat-square)](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct)
 [![Serving](https://img.shields.io/badge/Serving-vLLM%20FP8%20(2380.8%20tok%2Fs)-6D28D9?style=flat-square)](https://github.com/vllm-project/vllm)
