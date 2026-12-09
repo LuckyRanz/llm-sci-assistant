@@ -5206,19 +5206,59 @@ html, body {
 }
 
 /* Smooth responsive slide-over drawers below 1180px */
+.left-rail { grid-column: 1; }
+.center-stage { grid-column: 2; }
+.right-rail { grid-column: 3; }
+
 @media (max-width: 1180px) {
+  .topbar {
+    height: var(--topbar-h);
+  }
   .topbar-inner {
-    grid-template-columns: auto 1fr auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    height: var(--topbar-h);
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .topbar-left,
+  .topbar-actions {
+    flex-shrink: 0;
   }
   .nav-tabs {
-    justify-content: center;
+    order: 0;
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--topbar-h);
+    justify-content: flex-start;
     overflow-x: auto;
+    scrollbar-width: none;
+    gap: 2px;
   }
+  .nav-tabs::-webkit-scrollbar { display: none; }
+  .nav-tab {
+    padding: 0 9px;
+    font-size: 12.8px;
+    flex-shrink: 0;
+  }
+  .version-tag { display: none; }
   .mobile-only { display: grid; }
+
+  /* Fixed rails leave normal grid flow, so collapse shell to a single full-width column */
   .app-shell,
+  .app-shell.is-home,
   .app-shell.left-collapsed,
-  .app-shell.right-collapsed {
-    grid-template-columns: 0 minmax(0, 1fr) 0;
+  .app-shell.right-collapsed,
+  .app-shell.left-collapsed.right-collapsed {
+    display: block;
+    position: relative;
+  }
+  .center-stage {
+    width: 100%;
+    height: 100%;
   }
   .left-rail,
   .right-rail {
@@ -5247,13 +5287,17 @@ html, body {
 }
 
 @media (max-width: 780px) {
-  .reading-sheet { padding: 20px 18px 40px; }
+  .brand-name { display: none; }
+  .rail-toggle-agent span { display: none; }
+  .reading-sheet { padding: 18px 16px 36px; }
+  .doc-top-bar { flex-wrap: wrap; }
   .doc-grid { grid-template-columns: 1fr; gap: 18px; }
   .ws-inner,
   #view-studio.active,
   #view-graph.active,
-  #view-tech.active { padding: 16px; }
-  .home-stage { padding: 28px 16px 28px; gap: 28px; }
+  #view-tech.active { padding: 14px; }
+  .home-stage { padding: 24px 14px 24px; gap: 24px; }
+  .engine-pill { padding: 0 8px; }
   .engine-pill span:last-child { display: none; }
 }
 
