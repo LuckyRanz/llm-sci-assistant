@@ -2888,7 +2888,6 @@
     };
     $("#home-btn-upload").onclick = () => openImportModal("upload");
     $("#home-btn-arxiv").onclick = () => openImportModal("arxiv");
-    $("#home-btn-paste").onclick = () => openImportModal("paste");
     const packMenuBtn = $("#pack-menu-btn");
     const packMenuPop = $("#pack-menu-pop");
     if (packMenuBtn && packMenuPop) {
@@ -2902,13 +2901,6 @@
         if (!e.target.closest("#pack-menu-wrap")) closePackMenu();
       });
     }
-    $("#home-btn-tools").onclick = () => {
-      state.rightUserOverride = true;
-      switchView("library");
-      state.rightOpen = true;
-      updateShellLayout();
-      $("#agent-toolbox")?.classList.remove("hidden");
-    };
 
     // Library
     $("#btn-open-upload").onclick = () => openImportModal("upload");
@@ -3066,10 +3058,8 @@
   function renderToolbox() {
     const grid = $("#agent-toolbox-grid");
     const cnt = $("#toolbox-count");
-    const homeCnt = $("#home-tool-count");
     if (!grid) return;
     if (cnt) cnt.textContent = `${state.enabledTools.size}/${state.agentTools.length}`;
-    if (homeCnt) homeCnt.textContent = `${state.enabledTools.size} 工具已就绪`;
     grid.innerHTML = state.agentTools
       .map((t) => {
         const checked = state.enabledTools.has(t.name) ? "checked" : "";
