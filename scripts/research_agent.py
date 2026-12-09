@@ -787,12 +787,16 @@ def _compose_offline_answer(
             if len(step_records) == 1:
                 lines = [f"围绕 **「{message}」**，我定位到以下原文/章节依据：\n"]
                 for e in evs:
-                    lines.append(f"- **[{e['cite']}]《{e['title']}》· {e['section']}**：{e['text']}")
+                    clean_txt = re.sub(r"\s*\n+\s*", "；", (e.get("text") or "").strip())
+                    lines.append(f"- **[{e['cite']}]《{e['title']}》· {e['section']}**：{clean_txt}")
                 lines.append("\n> 当前为离线规则规划模式（已真实调用本地工具与 BM25 章节索引）；在右上角接入 **通义千问 / 魔搭 API / DeepSeek** 后，可进一步做深度语义推理与改写。")
                 parts.append("\n".join(lines))
             else:
-                brief = "\n".join(f"- **[{e['cite']}]**（{e['section']}）：{e['text'][:130]}…" for e in evs[:3])
-                parts.append(f"### 检索到的关键证据\n{brief}")
+                brief_rows = []
+                for e in evs[:3]:
+                    clean_txt = re.sub(r"\s*\n+\s*", "；", (e.get("text") or "").strip())[:130]
+                    brief_rows.append(f"- **[{e['cite']}]**（{e['section']}）：{clean_txt}…")
+                parts.append("### 检索到的关键证据\n" + "\n".join(brief_rows))
         elif tname == "mine_research_gaps":
             parts.append("### 共性空白与创新点建议\n\n" + res["observation"])
         elif tname == "search_arxiv_papers":

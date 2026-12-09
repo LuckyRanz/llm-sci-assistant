@@ -2384,8 +2384,13 @@
     let firstMatch = null;
     cards.forEach((c) => {
       const hit = Number(c.dataset.cite) === Number(citeNum);
-      c.classList.toggle("flash", hit);
-      if (hit && !firstMatch) firstMatch = c;
+      c.classList.toggle("active", hit);
+      c.classList.remove("flash");
+      if (hit) {
+        void c.offsetWidth;
+        c.classList.add("flash");
+        if (!firstMatch) firstMatch = c;
+      }
     });
     if (firstMatch) {
       firstMatch.scrollIntoView({ behavior: "smooth", block: "nearest" });

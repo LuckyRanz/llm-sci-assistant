@@ -4088,3 +4088,9 @@ mark.sec-mark {
   border-top: 1px dashed var(--border-strong);
   margin: 18px 0;
 }
+
+.chat-ev-pane .ev-card.active {
+  border-color: var(--primary);
+  background: #eff6ff;
+  box-shadow: 0 0 0 2px rgba(30, 64, 175, 0.14);
+}
