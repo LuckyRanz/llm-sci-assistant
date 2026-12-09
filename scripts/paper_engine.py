@@ -1068,7 +1068,7 @@ def _offline_idea_templates(papers: List[Dict[str, Any]], user_focus: str) -> Tu
             {
                 "title": f"大小模型协同的科研 Agent：专家小模型负责零幻觉抽取，大模型负责综合写作{focus_note}",
                 "tagline": "将微调 + FP8 量化后的 7B 小模型封装为高速工具，替代 PaperQA2 中高成本的结构化抽取调用",
-                "hypothesis": "把「实体/关系/指标抽取」卸载给本地 vLLM FP8 专家模型后，可在保持同等综述质量的同时降低 60%+ API 成本并压缩 P99 延迟。",
+                "hypothesis": "把「实体/关系/指标抽取」卸载给本地 vLLM FP8 专家模型，预期可在保持同等综述质量的同时压缩成本与延迟（待验证目标：API 成本降低 ≥60% 并缩短 P99 延迟）。",
                 "method_sketch": f"参考 [{c_pqa}] 的多步证据编排，结合 [{c_lora}]/[{c_qlora}] 全线性层微调与 [{c_vllm}] FP8 服务：构建 Router，简单抽取走本地 7B FP8（+ 3 重原文护栏），复杂综述与跨篇矛盾分析走云端大模型。",
                 "inspired_by": sorted({c_lora, c_vllm, c_pqa}),
                 "baselines": ["纯闭源大模型单轮 RAG", "PaperQA2 全闭源方案", "未微调 Qwen2.5-7B Base"],
@@ -1148,7 +1148,7 @@ def _offline_idea_templates(papers: List[Dict[str, Any]], user_focus: str) -> Tu
             {
                 "title": "基于共形预测（Conformal Prediction）的分频概率风速区间预测",
                 "tagline": "无需重训大模型，为任意多步风速预测器提供带数学覆盖率保证的置信区间",
-                "hypothesis": "按风速波动等级/频段能量分层校准残差，能在阵风极端工况下显著收窄无效区间宽度并保证 90%/95% 真实覆盖率。",
+                "hypothesis": "按风速波动等级/频段能量分层校准残差，预期可在阵风极端工况下收窄无效区间宽度（待验证目标：达到 90%/95% 真实覆盖率）。",
                 "method_sketch": f"复用 [{c_wu}] 或 [{c_pt}] 的点预测输出，在验证集上按高频分量能量分桶计算自适应共形分位数，输出动态上下界。",
                 "inspired_by": sorted({c_wu, c_pt}),
                 "baselines": ["分位数回归 QR", "DeepAR", "标准静态共形预测"],
@@ -1186,7 +1186,7 @@ def _offline_idea_templates(papers: List[Dict[str, Any]], user_focus: str) -> Tu
             {
                 "title": f"非对称「极轻星上编码 + 小波空谱地面解码」与 INT8/FP8 量化加速{focus_note}",
                 "tagline": "把重型小波/注意力重建留在地面站，编码端极简并做量化部署实测",
-                "hypothesis": "采用极轻量化线性/深度可分离编码端配合 INT8 量化，在星上算力下降 5×+ 的同时，依靠地面强解码器保持 >40 dB PSNR。",
+                "hypothesis": "采用极轻量化线性/深度可分离编码端配合 INT8 量化，并依靠地面强解码器平衡开销与画质（待验证目标：星上算力下降 ≥5×，同时保持 >40 dB PSNR）。",
                 "method_sketch": f"保留 [{c_mwc}] 解码端的多尺度光谱融合、Haar 小波重建与 SSTV 损失，将编码端蒸馏/剪枝为星载友好轻量结构，并做量化精度-吞吐-显存帕累托评测。",
                 "inspired_by": sorted({c_mwc, c_ccs, c_ctc}),
                 "baselines": ["PCA+JPEG2000", "CCSDS 123.0-B-2", "CTCSN", "对称 MWC-Net"],
@@ -1313,7 +1313,7 @@ def mine_research_ideas(paper_ids: Optional[List[str]] = None, user_focus: str =
         '    {\n'
         '      "title":"可执行创新点题目（中文，具体不空泛）",\n'
         '      "tagline":"一句话核心卖点",\n'
-        '      "hypothesis":"科学假设 / 为什么预期会涨点",\n'
+        '      "hypothesis":"科学假设 / 为什么预期有效（涉及尚未实测的定量指标须标注「待验证目标：…」）",\n'
         '      "method_sketch":"具体做法（如何组合/改进现有论文 [1][2]）",\n'
         '      "inspired_by":[1,2],\n'
         '      "baselines":["建议对比基线1","基线2"],\n'

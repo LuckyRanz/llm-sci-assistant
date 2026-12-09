@@ -122,15 +122,21 @@
                 <span class="home-head-sep" aria-hidden="true"></span>
                 <div class="home-cat-tabs" id="home-cat-tabs" role="tablist" aria-label="按研究方向筛选当前文献"></div>
               </div>
-              <div class="pack-menu-wrap" id="pack-menu-wrap">
-                <button class="pack-menu-btn" id="pack-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="载入其他预置示例论文包">
-                  <span>示例库</span>
-                  <svg class="pack-menu-chev" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-                </button>
-                <div class="pack-menu-pop hidden" id="pack-menu-pop" role="menu" aria-label="切换预置示例论文包">
-                  <div id="pack-chips"></div>
-                  <div class="pack-menu-note">切换示例将替换当前文献库</div>
+              <div class="home-papers-right">
+                <div class="pack-menu-wrap" id="pack-menu-wrap">
+                  <button class="pack-menu-btn" id="pack-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="载入其他预置示例论文包">
+                    <span>示例库</span>
+                    <svg class="pack-menu-chev" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                  </button>
+                  <div class="pack-menu-pop hidden" id="pack-menu-pop" role="menu" aria-label="切换预置示例论文包">
+                    <div id="pack-chips"></div>
+                    <div class="pack-menu-note">切换示例将替换当前文献库</div>
+                  </div>
                 </div>
+                <button class="home-head-add" id="home-head-add" type="button" title="上传 PDF、搜 arXiv 或粘贴摘要">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <span>导入</span>
+                </button>
               </div>
             </div>
             <div class="home-paper-grid" id="home-paper-grid"></div>
@@ -830,14 +836,19 @@
 
       <div class="dock-footer">
         <div class="preset-chips dock-prompts" id="chat-prompts">
-          <button class="chip" data-cq="对比一下第 1 篇和第 2 篇的方法与局限" type="button">对比前 2 篇</button>
-          <button class="chip" data-cq="先查这些论文的局限性，再帮我挖开题创新点" type="button">查局限挖创新点</button>
-          <button class="chip" data-cq="帮我联网去 arXiv 补搜 3 篇最新相关论文" type="button">补搜 arXiv</button>
-          <button class="chip" data-cq="帮我生成一份组会论文精读 PPT 大纲" type="button">组会 PPT</button>
-          <button class="chip" data-cq="抽关系: In this paper, [[ MWC-Net ]] improves << hyperspectral image compression >>." type="button">抽概念关系</button>
+          <button class="chip" data-scope="selected" data-cq="对比一下第 1 篇和第 2 篇的方法与局限" type="button">对比前 2 篇</button>
+          <button class="chip" data-scope="selected" data-cq="先查这些论文的局限性，再帮我挖开题创新点" type="button">查局限挖创新点</button>
+          <button class="chip" data-scope="selected" data-cq="帮我联网去 arXiv 补搜 3 篇最新相关论文" type="button">补搜 arXiv</button>
+          <button class="chip" data-scope="selected" data-cq="帮我生成一份组会论文精读 PPT 大纲" type="button">组会 PPT</button>
+          <button class="chip" data-scope="selected" data-cq="抽关系: In this paper, [[ MWC-Net ]] improves << hyperspectral image compression >>." type="button">抽概念关系</button>
+        </div>
+        <div class="dock-scope-row" id="dock-scope-row" role="radiogroup" aria-label="提问范围">
+          <span class="dock-scope-label">范围</span>
+          <button class="dock-scope-btn" id="scope-btn-current" data-scope="current" role="radio" aria-checked="false" type="button">当前篇</button>
+          <button class="dock-scope-btn active" id="scope-btn-selected" data-scope="selected" role="radio" aria-checked="true" type="button">已选 0 篇</button>
         </div>
         <div class="dock-composer">
-          <textarea id="chat-input" rows="2" placeholder="围绕当前论文追问，Enter 发送（Shift+Enter 换行）"></textarea>
+          <textarea id="chat-input" rows="2" placeholder="输入问题，Enter 发送（Shift+Enter 换行）"></textarea>
           <div class="dock-composer-foot">
             <span class="dock-cite-note" id="chat-cite-hint">点 [1] 联动定位原文</span>
             <span class="verdict-badge neutral hidden" id="chat-cite-badge"></span>

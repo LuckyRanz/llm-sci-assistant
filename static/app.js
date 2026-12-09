@@ -18,8 +18,9 @@
     activePaperId: null,
     activeView: "home",
     leftOpen: window.innerWidth >= 1180,
-    rightOpen: window.innerWidth >= 1180,
+    rightOpen: false,
     rightUserOverride: null,
+    chatScope: "selected", // "current" | "selected"
     studioMode: "ideas", // "ideas" | "review"
     graphMode: "library", // "library" | "scierc" | "single"
     sciercInited: false,
@@ -321,6 +322,105 @@
     return sel.length ? sel : state.papers;
   }
 
+  function getActivePaper() {
+    return state.papers.find((p) => p.id === state.activePaperId) || state.papers[0] || null;
+  }
+
+  function getPaperShortName(p) {
+    if (!p) return "";
+    const en = String(p.title || "").trim();
+    const zh = String(p.title_zh || "").trim();
+
+    // 1. Explicit English colon prefix (e.g. "LoRA: ...", "MWC-Net: ...", "iTransformer: ...")
+    const colon = en.match(/^([A-Za-z][A-Za-z0-9._+-]{1,18})\s*:/);
+    if (colon) return colon[1];
+
+    // 2. Trailing recognizable tool/model acronym (e.g. "...推理引擎 vLLM")
+    const trail = zh.match(/(?:^|\s)([A-Za-z][A-Za-z0-9._+-]{1,14})$/);
+    if (trail && /[A-Z]/.test(trail[1])) return trail[1];
+
+    // 3. Parenthetical English/model identifier in title or title_zh (ignoring author badges)
+    const parens = [...en.matchAll(/\(([^()]{2,26})\)/g), ...zh.matchAll(/[（(]([^（）()]{2,26})[）)]/g)];
+    for (const m of parens) {
+      const part = m[1].split(/[·|｜/]/)[0].replace(/\s+Paradigm$/i, "").trim();
+      if (/^[A-Za-z0-9][A-Za-z0-9._+\-\s]{1,18}$/.test(part) && /[A-Za-z]/.test(part) && part.split(/\s+/).length <= 2) {
+        return part;
+      }
+    }
+
+    // 4. Known compound technical tokens in Chinese title (e.g. "TVF-EMD", "JPEG2000")
+    const tok = zh.match(/\b(TVF-EMD|JPEG2000|CCSDS|CTCSN|PagedAttention|PaperQA2|PatchTST|iTransformer|xLSTM|SciERC|QLoRA|LoRA)\b/);
+    if (tok) return tok[1];
+
+    return "";
+  }
+
+  function getPaperDisplayLabel(p, maxLen = 14) {
+    if (!p) return "当前篇";
+    const s = getPaperShortName(p);
+    if (s) return s;
+    const base = String(p.title_zh || p.title || "当前篇").trim();
+    return base.length > maxLen ? `${base.slice(0, maxLen)}…` : base;
+  }
+
+  function getAgentScopePapers() {
+    if (state.chatScope === "current") {
+      const cur = getActivePaper();
+      return cur ? [cur] : [];
+    }
+    return getSelectedPapers();
+  }
+
+  function renderAgentScope() {
+    const curBtn = $("#scope-btn-current");
+    const selBtn = $("#scope-btn-selected");
+    const inp = $("#chat-input");
+    const cur = getActivePaper();
+    const selCount = getSelectedPapers().length;
+    if (!cur && state.chatScope === "current") state.chatScope = "selected";
+
+    if (curBtn) {
+      curBtn.classList.toggle("hidden", !cur);
+      const label = getPaperDisplayLabel(cur, 12);
+      curBtn.textContent = cur ? `当前 · ${label}` : "当前篇";
+      curBtn.title = cur ? `仅围绕《${cur.title_zh || cur.title}》提问` : "";
+      const active = state.chatScope === "current";
+      curBtn.classList.toggle("active", active);
+      curBtn.setAttribute("aria-checked", String(active));
+    }
+    if (selBtn) {
+      selBtn.textContent = `已选 ${selCount} 篇`;
+      selBtn.title = `围绕左侧已勾选的 ${selCount} 篇文献提问`;
+      const active = state.chatScope === "selected";
+      selBtn.classList.toggle("active", active);
+      selBtn.setAttribute("aria-checked", String(active));
+    }
+    if (inp) {
+      if (state.chatScope === "current" && cur) {
+        inp.placeholder = `围绕「${getPaperDisplayLabel(cur, 16)}」提问，Enter 发送`;
+      } else if (selCount > 0) {
+        inp.placeholder = `围绕已选 ${selCount} 篇文献提问，Enter 发送`;
+      } else {
+        inp.placeholder = "输入问题，Enter 发送（Shift+Enter 换行）";
+      }
+    }
+  }
+
+  function updateHomePlaceholder() {
+    const ta = $("#home-prompt-input");
+    if (!ta) return;
+    if (state.papers.length >= 2) {
+      const a = getPaperDisplayLabel(state.papers[0], 14);
+      const b = getPaperDisplayLabel(state.papers[1], 14);
+      ta.placeholder = `例如：对比 ${a} 和 ${b} 的方法与局限，或输入你想检索的方向`;
+    } else if (state.papers.length === 1) {
+      const a = getPaperDisplayLabel(state.papers[0], 16);
+      ta.placeholder = `例如：总结 ${a} 的核心方法与局限，或输入你想检索的方向`;
+    } else {
+      ta.placeholder = "输入科研问题，或先上传 PDF / 搜 arXiv 导入论文";
+    }
+  }
+
   function selectionKey() {
     return getSelectedPapers().map((p) => p.id).join("|");
   }
@@ -397,7 +497,7 @@
       } else if (state.rightUserOverride !== null) {
         state.rightOpen = state.rightUserOverride;
       } else {
-        state.rightOpen = true;
+        state.rightOpen = false;
       }
       state.leftOpen = true;
     } else if (window.innerWidth < 1180) {
@@ -1082,26 +1182,35 @@
       };
     }
 
-    const cardsHtml = state.papers
+    updateHomePlaceholder();
+    renderAgentScope();
+    const visibleItems = state.papers
       .map((p, i) => ({ p, i }))
-      .filter(({ p }) => state.homeCategory === "ALL" || paperCat.get(p.id) === state.homeCategory)
-      .map(({ p, i }) => {
-        const selected = p.selected !== false;
-        const snippet = (p.zh_summary || p.problem || p.abstract || "").replace(/\s+/g, " ").trim();
-        return `
-        <button class="home-paper-card ${selected ? "" : "unselected"}" data-open-paper="${esc(p.id)}" type="button">
-          <span class="hpc-meta">[${i + 1}] ${esc(formatVenueYear(p.venue, p.year))}</span>
-          <span class="hpc-title">${esc(p.title_zh || p.title)}</span>
-          <span class="hpc-sub">${esc(snippet.slice(0, 52))}</span>
-        </button>`;
-      })
-      .join("");
-    grid.innerHTML =
-      cardsHtml +
-      `<button class="home-paper-add" id="home-card-add" type="button">
+      .filter(({ p }) => state.homeCategory === "ALL" || paperCat.get(p.id) === state.homeCategory);
+
+    if (!visibleItems.length) {
+      grid.innerHTML = `<button class="home-paper-add" id="home-card-add" type="button">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         <span>导入新论文</span>
       </button>`;
+    } else {
+      grid.innerHTML = visibleItems
+        .map(({ p, i }) => {
+          const selected = p.selected !== false;
+          const shortName = getPaperShortName(p);
+          const snippet = (p.zh_summary || p.problem || p.abstract || "").replace(/\s+/g, " ").trim();
+          const headingHtml = shortName
+            ? `<span class="hpc-short">${esc(shortName)}</span><span class="hpc-title hpc-title-sub">${esc(p.title_zh || p.title)}</span>`
+            : `<span class="hpc-title">${esc(p.title_zh || p.title)}</span>`;
+          return `
+          <button class="home-paper-card ${selected ? "" : "unselected"}" data-open-paper="${esc(p.id)}" type="button">
+            <span class="hpc-meta">[${i + 1}] ${esc(formatVenueYear(p.venue, p.year))}</span>
+            ${headingHtml}
+            <span class="hpc-sub">${esc(snippet.slice(0, 52))}</span>
+          </button>`;
+        })
+        .join("");
+    }
     grid.onclick = (e) => {
       if (e.target.closest("#home-card-add")) {
         openImportModal("upload");
@@ -1111,6 +1220,8 @@
       if (!card) return;
       state.activePaperId = card.dataset.openPaper;
       state.paperDetailMode = "card";
+      state.rightOpen = false;
+      state.rightUserOverride = false;
       renderLibraryList();
       renderReadingCard();
       switchView("library");
@@ -1121,6 +1232,7 @@
     const q = ($("#lib-filter-input").value || "").trim().toLowerCase();
     const selCount = state.papers.filter((p) => p.selected !== false).length;
     $("#lib-selected-stat").textContent = `已勾选 ${selCount} / ${state.papers.length} 篇`;
+    renderAgentScope();
 
     const filtered = state.papers.filter((p) => {
       if (!q) return true;
@@ -1253,7 +1365,7 @@
         <div class="doc-actions">
           ${p.url ? `<a class="btn btn-sm btn-secondary" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">原文链接</a>` : ""}
           <button class="btn btn-sm btn-secondary" id="rc-copy-bib" type="button">复制 BibTeX</button>
-          <button class="btn btn-sm btn-primary" id="rc-ask-agent" type="button">追问本篇</button>
+          <button class="btn btn-sm btn-primary" id="rc-ask-agent" type="button">问问AI科研助手</button>
         </div>
       </div>
 
@@ -1335,11 +1447,14 @@
       state.sectionCat = "all";
       renderReadingCard();
     });
+    renderAgentScope();
     $("#rc-ask-agent").addEventListener("click", () => {
-      const sel = getSelectedPapers();
-      const idx = sel.findIndex((x) => x.id === p.id);
-      const label = idx >= 0 ? `第 ${idx + 1} 篇` : `《${p.title_zh || p.title}》`;
-      jumpToAgentWithPrompt(`请结合原文，帮我拆解${label}的核心方法、关键实验结果以及主要局限性。`);
+      state.chatScope = "current";
+      renderAgentScope();
+      state.rightOpen = true;
+      if (window.innerWidth >= 1180) state.rightUserOverride = true;
+      updateShellLayout();
+      $("#chat-input")?.focus();
     });
     if (state.paperDetailMode === "sections") {
       const doSearch = () => {
@@ -1437,19 +1552,21 @@
       listEl.onclick = (e) => {
         const b = e.target.closest("[data-ask-sec]");
         if (!b) return;
-        const sel = getSelectedPapers();
-        const idx = sel.findIndex((x) => x.id === paper.id);
-        const label = idx >= 0 ? `第 ${idx + 1} 篇` : `《${paper.title_zh || paper.title}》`;
-        jumpToAgentWithPrompt(`请帮我详细解释${label}中「${b.dataset.askSec}」这一部分的关键要点与可借鉴之处。`);
+        const label = getPaperShortName(paper) || paper.title_zh || paper.title;
+        jumpToAgentWithPrompt(`请帮我详细解释《${label}》中「${b.dataset.askSec}」这一部分的关键要点与可借鉴之处。`, "current");
       };
     } catch (err) {
       listEl.innerHTML = `<div class="muted-text" style="padding:18px;">章节加载异常：${esc(err.message)}</div>`;
     }
   }
 
-  function jumpToAgentWithPrompt(promptText) {
+  function jumpToAgentWithPrompt(promptText, scopeOverride = null) {
     if (state.activeView === "home") {
       switchView("library");
+    }
+    if (scopeOverride) {
+      state.chatScope = scopeOverride;
+      renderAgentScope();
     }
     state.rightOpen = true;
     state.rightUserOverride = true;
@@ -1459,7 +1576,7 @@
       inp.value = promptText;
       inp.focus();
     }
-    sendAgentChat(promptText);
+    sendAgentChat(promptText, scopeOverride);
   }
 
   // -------------------- Import Modal (PDF / arXiv / Paste) --------------------
@@ -2867,6 +2984,9 @@
       const ta = $("#home-prompt-input");
       const text = (ta?.value || "").trim();
       if (!text) {
+        state.chatScope = "selected";
+        renderAgentScope();
+        state.rightUserOverride = true;
         switchView("library");
         state.rightOpen = true;
         updateShellLayout();
@@ -2874,10 +2994,13 @@
         return;
       }
       ta.value = "";
+      state.chatScope = "selected";
+      renderAgentScope();
+      state.rightUserOverride = true;
       switchView("library");
       state.rightOpen = true;
       updateShellLayout();
-      sendAgentChat(text);
+      sendAgentChat(text, "selected");
     };
     $("#home-btn-send").onclick = submitHomePrompt;
     $("#home-prompt-input").onkeydown = (e) => {
@@ -2888,6 +3011,8 @@
     };
     $("#home-btn-upload").onclick = () => openImportModal("upload");
     $("#home-btn-arxiv").onclick = () => openImportModal("arxiv");
+    const homeHeadAdd = $("#home-head-add");
+    if (homeHeadAdd) homeHeadAdd.onclick = () => openImportModal("upload");
     const packMenuBtn = $("#pack-menu-btn");
     const packMenuPop = $("#pack-menu-pop");
     if (packMenuBtn && packMenuPop) {
@@ -2939,7 +3064,23 @@
         sendAgentChat();
       }
     };
-    $("#chat-prompts").onclick = (e) => { const b = e.target.closest(".chip"); if (b) sendAgentChat(b.dataset.cq); };
+    $("#chat-prompts").onclick = (e) => {
+      const b = e.target.closest(".chip");
+      if (b) sendAgentChat(b.dataset.cq, b.dataset.scope || null);
+    };
+    const scopeRow = $("#dock-scope-row");
+    if (scopeRow) {
+      scopeRow.onclick = (e) => {
+        const b = e.target.closest("[data-scope]");
+        if (!b) return;
+        const next = b.dataset.scope;
+        if (next === "current" || next === "selected") {
+          state.chatScope = next;
+          renderAgentScope();
+          $("#chat-input")?.focus();
+        }
+      };
+    }
     $("#btn-run-qa").onclick = () => runQA();
     $("#qa-input").onkeydown = (e) => { if (e.key === "Enter") runQA(); };
     $("#qa-prompts").onclick = (e) => { const b = e.target.closest(".chip"); if (b) runQA(b.dataset.q); };
@@ -3362,7 +3503,11 @@
     };
   }
 
-  async function sendAgentChat(presetText = null) {
+  async function sendAgentChat(presetText = null, scopeOverride = null) {
+    if (scopeOverride === "current" || scopeOverride === "selected") {
+      state.chatScope = scopeOverride;
+      renderAgentScope();
+    }
     const inp = $("#chat-input");
     const msg = (presetText !== null ? presetText : inp.value).trim();
     if (!msg) return;
@@ -3380,7 +3525,7 @@
         body: JSON.stringify({
           message: msg,
           session_id: state.chatSessionId || undefined,
-          paper_ids: getSelectedPapers().map((p) => p.id),
+          paper_ids: getAgentScopePapers().map((p) => p.id),
           enabled_tools: Array.from(state.enabledTools),
         }),
       });
