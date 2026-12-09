@@ -325,38 +325,45 @@
   }
 
   // -------------------- Navigation & 3-Pane Shell --------------------
+  let homeMotionController = null;
+
+  function isFullCanvasView(viewName) {
+    return viewName === "home" || viewName === "guide";
+  }
+
   function updateShellLayout() {
     const shell = $("#app-shell");
     if (!shell) return;
-    const isHome = state.activeView === "home";
+    const isFull = isFullCanvasView(state.activeView);
     const isCompact = window.innerWidth <= 1180;
-    shell.classList.toggle("is-home", isHome);
-    shell.classList.toggle("left-collapsed", isHome || !state.leftOpen);
-    shell.classList.toggle("right-collapsed", isHome || !state.rightOpen);
+    shell.classList.toggle("is-home", isFull);
+    shell.classList.toggle("left-collapsed", isFull || !state.leftOpen);
+    shell.classList.toggle("right-collapsed", isFull || !state.rightOpen);
 
     const btnL = $("#btn-toggle-left");
     const btnR = $("#btn-toggle-right");
     if (btnL) {
-      btnL.classList.toggle("hidden", isHome);
-      btnL.classList.toggle("active", !isHome && state.leftOpen);
-      btnL.setAttribute("aria-expanded", String(!isHome && state.leftOpen));
+      btnL.classList.toggle("hidden", isFull);
+      btnL.classList.toggle("active", !isFull && state.leftOpen);
+      btnL.setAttribute("aria-expanded", String(!isFull && state.leftOpen));
     }
     if (btnR) {
-      btnR.classList.toggle("hidden", isHome);
-      btnR.classList.toggle("active", !isHome && state.rightOpen);
-      btnR.setAttribute("aria-expanded", String(!isHome && state.rightOpen));
+      btnR.classList.toggle("hidden", isFull);
+      btnR.classList.toggle("active", !isFull && state.rightOpen);
+      btnR.setAttribute("aria-expanded", String(!isFull && state.rightOpen));
     }
     const bd = $("#drawer-backdrop");
     if (bd) {
-      bd.classList.toggle("hidden", isHome || !isCompact || (!state.leftOpen && !state.rightOpen));
+      bd.classList.toggle("hidden", isFull || !isCompact || (!state.leftOpen && !state.rightOpen));
     }
   }
 
   let wsAnimTimer = null;
   function switchView(viewName, updateHash = true) {
-    if (!["home", "library", "compare", "studio", "graph", "tech"].includes(viewName)) viewName = "home";
+    if (!["home", "library", "compare", "studio", "graph", "tech", "guide"].includes(viewName)) viewName = "home";
     const prevView = state.activeView;
-    const enteringWs = prevView === "home" && viewName !== "home";
+    const isFull = isFullCanvasView(viewName);
+    const enteringWs = isFullCanvasView(prevView) && !isFull;
     state.activeView = viewName;
     $$(".nav-tab").forEach((btn) => {
       const active = btn.dataset.view === viewName;
@@ -382,7 +389,7 @@
     }
 
     // Auto-manage right rail on wide analytical tabs below 1480px unless explicitly toggled by the user on a wide tab
-    if (viewName !== "home" && window.innerWidth >= 1180) {
+    if (!isFull && window.innerWidth >= 1180) {
       const isWideTab = ["compare", "studio", "graph", "tech"].includes(viewName);
       if (isWideTab && window.innerWidth < 1480) {
         state.rightOpen = false;
@@ -406,6 +413,309 @@
     if (viewName === "studio") onEnterStudio();
     if (viewName === "graph") onEnterGraph();
     if (viewName === "tech" && state.bench) renderAllBenchCharts();
+    homeMotionController?.sync();
+  }
+
+  // -------------------- Home Hero Constellation & Rotating Keyword --------------------
+  function initHomeMotion() {
+    const view = $("#view-home");
+    const canvas = $("#home-canvas");
+    const rotator = $("#hero-rotator");
+    if (!view) return null;
+
+    const reduceQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+    let reduced = Boolean(reduceQuery.matches);
+
+    // 1. Rotating keyword slot
+    const words = rotator ? Array.from(rotator.querySelectorAll(".hr-word")) : [];
+    let wordIdx = 0;
+    let rotTimer = null;
+    let rotHover = false;
+
+    const measureRotator = () => {
+      if (!rotator || !words.length) return;
+      const w = Math.ceil(words[wordIdx].offsetWidth) + 4;
+      if (w > 4) rotator.style.width = `${w}px`;
+    };
+
+    const resetRotatorWords = () => {
+      words.forEach((el, idx) => {
+        el.classList.add("no-trans");
+        el.classList.toggle("is-active", idx === wordIdx);
+        el.classList.remove("is-leaving");
+      });
+      requestAnimationFrame(() => words.forEach((el) => el.classList.remove("no-trans")));
+      measureRotator();
+    };
+
+    const stepWord = () => {
+      if (words.length < 2 || rotHover || reduced || state.activeView !== "home" || document.hidden) return;
+      const prev = words[wordIdx];
+      wordIdx = (wordIdx + 1) % words.length;
+      const next = words[wordIdx];
+
+      next.classList.add("no-trans");
+      next.classList.remove("is-leaving", "is-active");
+      void next.offsetWidth;
+      next.classList.remove("no-trans");
+
+      prev.classList.remove("is-active");
+      prev.classList.add("is-leaving");
+      next.classList.add("is-active");
+      measureRotator();
+
+      setTimeout(() => {
+        if (!prev.classList.contains("is-active")) {
+          prev.classList.add("no-trans");
+          prev.classList.remove("is-leaving");
+          void prev.offsetWidth;
+          prev.classList.remove("no-trans");
+        }
+      }, 560);
+    };
+
+    const titleEl = view.querySelector(".home-title");
+    if (titleEl) {
+      titleEl.addEventListener("mouseenter", () => { rotHover = true; });
+      titleEl.addEventListener("mouseleave", () => { rotHover = false; });
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(measureRotator).catch(() => {});
+    }
+    measureRotator();
+
+    // 2. Knowledge-graph constellation canvas
+    const ctx = canvas ? canvas.getContext("2d") : null;
+    let width = 0;
+    let height = 0;
+    let nodes = [];
+    let rafId = 0;
+    let lastTs = 0;
+    const pointer = { x: -9999, y: -9999, active: false };
+    const palettes = [
+      { rgb: "100, 116, 139", alpha: 0.44, weight: 0.62, accent: false },
+      { rgb: "29, 78, 216", alpha: 0.56, weight: 0.24, accent: true },
+      { rgb: "4, 120, 87", alpha: 0.52, weight: 0.14, accent: true },
+    ];
+
+    // Lightweight seeded generator so the initial composition stays evenly framed
+    let seed = 20260409;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const buildNodes = (w, h) => {
+      const target = Math.max(24, Math.min(54, Math.round((w * h) / 21500)));
+      const cols = Math.max(4, Math.round(Math.sqrt((target * w) / Math.max(h, 240))));
+      const rows = Math.max(3, Math.ceil(target / cols));
+      const cellW = w / cols;
+      const cellH = h / rows;
+      seed = 20260409;
+      nodes = [];
+      for (let r = 0; r < rows && nodes.length < target; r++) {
+        for (let c = 0; c < cols && nodes.length < target; c++) {
+          const pick = rand();
+          const pal = pick < palettes[0].weight ? palettes[0] : pick < palettes[0].weight + palettes[1].weight ? palettes[1] : palettes[2];
+          const isHub = rand() < 0.18;
+          const angle = rand() * Math.PI * 2;
+          const speed = 0.14 + rand() * 0.22;
+          nodes.push({
+            x: (c + 0.18 + rand() * 0.64) * cellW,
+            y: (r + 0.18 + rand() * 0.64) * cellH,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            r: isHub ? 3.5 + rand() * 1.1 : 1.6 + rand() * 1.15,
+            hub: isHub,
+            pal,
+          });
+        }
+      }
+    };
+
+    const resizeCanvas = () => {
+      if (!canvas || !ctx) return;
+      const nextW = view.clientWidth;
+      const nextH = view.clientHeight;
+      if (nextW < 10 || nextH < 10) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const sizeChanged = Math.abs(nextW - width) > 4 || Math.abs(nextH - height) > 4;
+      width = nextW;
+      height = nextH;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!nodes.length || sizeChanged) buildNodes(width, height);
+      measureRotator();
+      if (reduced || !rafId) drawFrame(0);
+    };
+
+    const drawFrame = (dtScale) => {
+      if (!ctx || !width || !height) return;
+      const linkDist = width < 700 ? 126 : 178;
+      const linkDistSq = linkDist * linkDist;
+      const ptrDist = 185;
+      const ptrDistSq = ptrDist * ptrDist;
+      const pad = 28;
+
+      if (dtScale > 0) {
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          if (pointer.active) {
+            const dx = pointer.x - n.x;
+            const dy = pointer.y - n.y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq > 160 && dSq < ptrDistSq) {
+              const pull = (1 - Math.sqrt(dSq) / ptrDist) * 0.012 * dtScale;
+              n.vx += (dx / Math.sqrt(dSq)) * pull;
+              n.vy += (dy / Math.sqrt(dSq)) * pull;
+            }
+          }
+          // Soft speed clamp so cursor hover never scatters nodes aggressively
+          const spd = Math.hypot(n.vx, n.vy);
+          if (spd > 0.52) {
+            n.vx *= 0.96;
+            n.vy *= 0.96;
+          }
+          n.x += n.vx * dtScale;
+          n.y += n.vy * dtScale;
+          if (n.x < -pad) n.x = width + pad;
+          else if (n.x > width + pad) n.x = -pad;
+          if (n.y < -pad) n.y = height + pad;
+          else if (n.y > height + pad) n.y = -pad;
+        }
+      }
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.lineWidth = 1;
+
+      // Connecting graph edges
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq >= linkDistSq) continue;
+          const fade = 1 - Math.sqrt(dSq) / linkDist;
+          const accented = a.pal.accent || b.pal.accent;
+          const tintRgb = a.pal.accent ? a.pal.rgb : b.pal.rgb;
+          const baseAlpha = accented ? 0.28 : 0.23;
+          ctx.strokeStyle = accented
+            ? `rgba(${tintRgb}, ${(fade * baseAlpha).toFixed(3)})`
+            : `rgba(100, 116, 139, ${(fade * baseAlpha).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+        if (pointer.active) {
+          const dx = pointer.x - a.x;
+          const dy = pointer.y - a.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < ptrDistSq) {
+            const fade = 1 - Math.sqrt(dSq) / ptrDist;
+            ctx.strokeStyle = `rgba(29, 78, 216, ${(fade * 0.36).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(pointer.x, pointer.y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Nodes (solid minor entities + hollow hub nodes echoing the SciGraph emblem)
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        if (n.hub) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+          ctx.fill();
+          ctx.lineWidth = 1.45;
+          ctx.strokeStyle = `rgba(${n.pal.rgb}, ${(n.pal.alpha + 0.14).toFixed(3)})`;
+          ctx.stroke();
+          ctx.lineWidth = 1;
+        } else {
+          ctx.fillStyle = `rgba(${n.pal.rgb}, ${n.pal.alpha})`;
+          ctx.fill();
+        }
+      }
+    };
+
+    const tick = (ts) => {
+      if (state.activeView !== "home" || document.hidden || reduced) {
+        rafId = 0;
+        return;
+      }
+      const dt = lastTs ? Math.min(40, ts - lastTs) : 16.67;
+      lastTs = ts;
+      drawFrame(dt / 16.67);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const stop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (rotTimer) {
+        clearInterval(rotTimer);
+        rotTimer = null;
+      }
+      lastTs = 0;
+    };
+
+    const sync = () => {
+      const shouldRun = state.activeView === "home" && !document.hidden;
+      if (!shouldRun) {
+        stop();
+        return;
+      }
+      resizeCanvas();
+      if (reduced) {
+        stop();
+        wordIdx = 0;
+        resetRotatorWords();
+        drawFrame(0);
+        return;
+      }
+      if (canvas && ctx && !rafId) {
+        lastTs = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+      if (words.length > 1 && !rotTimer) {
+        rotTimer = setInterval(stepWord, 2800);
+      }
+    };
+
+    view.addEventListener("mousemove", (e) => {
+      const rect = view.getBoundingClientRect();
+      pointer.x = e.clientX - rect.left;
+      pointer.y = e.clientY - rect.top;
+      pointer.active = true;
+    });
+    view.addEventListener("mouseleave", () => {
+      pointer.active = false;
+    });
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => {
+        if (state.activeView === "home") resizeCanvas();
+      }).observe(view);
+    }
+    window.addEventListener("resize", () => {
+      if (state.activeView === "home") resizeCanvas();
+    });
+    document.addEventListener("visibilitychange", sync);
+    if (reduceQuery.addEventListener) {
+      reduceQuery.addEventListener("change", (e) => {
+        reduced = e.matches;
+        sync();
+      });
+    }
+
+    return { sync };
   }
 
   // -------------------- Status & Engine Config Modal --------------------
@@ -2512,6 +2822,12 @@
     // Tech perspective
     $("#perspective-switcher").onclick = (e) => { const b = e.target.closest(".seg-btn"); if (b) renderPerspective(b.dataset.role); };
 
+    // Guide quick actions
+    const guideCfgBtn = $("#guide-open-config");
+    if (guideCfgBtn) guideCfgBtn.onclick = openConfigModal;
+    const guideUpBtn = $("#guide-open-upload");
+    if (guideUpBtn) guideUpBtn.onclick = () => openImportModal("upload");
+
     // Engine Config modal
     $("#open-config-btn").onclick = openConfigModal;
     $("#close-config-btn").onclick = () => $("#config-modal").classList.add("hidden");
@@ -2527,6 +2843,7 @@
         if (state.activeView === "home") {
           $("#home-prompt-input")?.focus();
         } else {
+          if (state.activeView === "guide") switchView("library");
           state.rightOpen = true;
           if (window.innerWidth >= 1180) state.rightUserOverride = true;
           updateShellLayout();
@@ -3021,6 +3338,7 @@
 
   async function init() {
     bindEvents();
+    homeMotionController = initHomeMotion();
     const [benchResp] = await Promise.all([fetch("/api/benchmarks"), fetchStatus(false), loadPapers(), loadAgentTools()]);
     state.bench = await benchResp.json();
     state.relMap = Object.fromEntries(state.bench.relations.map((r) => [r.code, r]));

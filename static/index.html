@@ -36,6 +36,7 @@
         <button class="nav-tab" data-view="studio" role="tab" aria-selected="false" type="button">创新点挖掘</button>
         <button class="nav-tab" data-view="graph" role="tab" aria-selected="false" type="button">关系图谱</button>
         <button class="nav-tab" data-view="tech" role="tab" aria-selected="false" type="button">技术实测</button>
+        <button class="nav-tab" data-view="guide" role="tab" aria-selected="false" type="button">使用指南</button>
       </nav>
 
       <div class="topbar-actions">
@@ -86,9 +87,14 @@
     <main class="center-stage" id="center-stage">
       <!-- ==================== VIEW 0: COMMAND STAGE HOME (OPTION C) ==================== -->
       <section class="view active" id="view-home" aria-label="指挥台首页">
+        <div class="home-ambient" aria-hidden="true">
+          <span class="home-glow home-glow-a"></span>
+          <span class="home-glow home-glow-b"></span>
+        </div>
+        <canvas class="home-constellation" id="home-canvas" aria-hidden="true"></canvas>
         <div class="home-stage">
           <div class="home-hero">
-            <h1 class="home-title">今天想读哪几篇论文，或挖什么创新点？</h1>
+            <h1 class="home-title">今天想读哪几篇论文，或梳理<span class="sr-only">创新方向、文献综述、论文对比、关系图谱或组会大纲</span><span class="hero-rotator" id="hero-rotator" aria-hidden="true"><span class="hr-word is-active">创新方向</span><span class="hr-word">文献综述</span><span class="hr-word">论文对比</span><span class="hr-word">关系图谱</span><span class="hr-word">组会大纲</span></span>？</h1>
             <p class="home-sub" id="home-context-sub">支持上传 PDF、联网检索 arXiv 与导出综述及 PPT 大纲</p>
 
             <div class="home-composer">
@@ -639,6 +645,136 @@
         <div class="rel-guide-grid" id="overview-relations"></div>
       </div>
     </section>
+
+      <!-- ==================== VIEW 6: USER GUIDE ==================== -->
+      <section class="view" id="view-guide" aria-label="使用指南">
+        <article class="guide-sheet">
+          <header class="guide-head">
+            <div>
+              <h1 class="guide-title">使用指南</h1>
+              <p class="guide-lead">从导入文献到导出综述与汇报大纲，按下面四步即可完成一轮调研。</p>
+            </div>
+            <div class="guide-head-actions">
+              <button class="btn btn-secondary btn-sm" id="guide-open-config" type="button">运行模式设置</button>
+              <button class="btn btn-dark btn-sm" data-goto="home" type="button">返回首页</button>
+            </div>
+          </header>
+
+          <section class="guide-section" aria-labelledby="guide-steps-heading">
+            <h2 class="guide-h2" id="guide-steps-heading">四步快速上手</h2>
+            <ol class="guide-steps">
+              <li class="guide-step">
+                <span class="guide-step-num mono" aria-hidden="true">01</span>
+                <div class="guide-step-body">
+                  <h3 class="guide-h3">导入文献</h3>
+                  <p>支持上传本地 PDF / TXT、联网检索 arXiv 并一键入库，或直接粘贴中英文摘要。初次体验可以直接在首页切换预置主题论文包。</p>
+                </div>
+                <button class="guide-link" id="guide-open-upload" type="button">上传论文 →</button>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num mono" aria-hidden="true">02</span>
+                <div class="guide-step-body">
+                  <h3 class="guide-h3">论文速读与原文定位</h3>
+                  <p>在左侧勾选参与分析的论文，点击任意一篇查看结构化速读卡片。切换到「章节与原文定位」后，可按关键词快速高亮并跳读对应段落。</p>
+                </div>
+                <button class="guide-link" data-goto="library" type="button">去论文速读 →</button>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num mono" aria-hidden="true">03</span>
+                <div class="guide-step-body">
+                  <h3 class="guide-h3">论文对比、对话追问与图谱</h3>
+                  <p>在「论文对比」自动整理多篇方法与局限矩阵；右侧 Agent 支持多轮连续追问，点击回答里的引用编号（如 [1]）会高亮原文依据并同步打开对应论文；切到「关系图谱」可查看跨篇概念脉络。</p>
+                </div>
+                <button class="guide-link" data-goto="compare" type="button">去论文对比 →</button>
+              </li>
+              <li class="guide-step">
+                <span class="guide-step-num mono" aria-hidden="true">04</span>
+                <div class="guide-step-body">
+                  <h3 class="guide-h3">创新点挖掘与文稿导出</h3>
+                  <p>在「创新点挖掘」提炼研究空白与可执行提案，生成带引用的 Related Work 与 BibTeX，或一键预览并下载开题报告初稿、组会及答辩 PPT 大纲。</p>
+                </div>
+                <button class="guide-link" data-goto="studio" type="button">去创新点挖掘 →</button>
+              </li>
+            </ol>
+          </section>
+
+          <section class="guide-section" aria-labelledby="guide-ref-heading">
+            <h2 class="guide-h2" id="guide-ref-heading">常用功能速查</h2>
+            <div class="table-scroll">
+              <table class="acad-table guide-table">
+                <thead>
+                  <tr>
+                    <th style="width:27%;">想做什么</th>
+                    <th style="width:29%;">入口位置</th>
+                    <th>实用提示</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>管理 Agent 工具权限</strong></td>
+                    <td>首页工具按钮或 Agent 顶栏</td>
+                    <td>可按需开关检索、对比、章节查找、关系提取等 7 项内置工具。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>对话内顺手补搜论文</strong></td>
+                    <td>右侧 Agent 对话输入框</td>
+                    <td>直接让助手检索 arXiv 后，回复里的候选论文支持一键加入当前文献库。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>导出高清概念关系图</strong></td>
+                    <td>关系图谱 → 存 SVG</td>
+                    <td>支持网状 / 从左到右两种排布，以及中英文关系标签即时切换。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>将大纲转为幻灯片</strong></td>
+                    <td>创新点挖掘 → 导出 PPT 大纲</td>
+                    <td>提供组会与答辩两种结构，复制 Markdown 可直接导入 Marp、Slidev、Kimi 或 WPS AI。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>导出表格与参考文献</strong></td>
+                    <td>论文对比 / 创新点挖掘</td>
+                    <td>支持导出 Markdown、CSV 对比表以及可直接编译的 .bib 文献文件。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="guide-section" aria-labelledby="guide-modes-heading">
+            <h2 class="guide-h2" id="guide-modes-heading">三种运行模式怎么选</h2>
+            <div class="guide-modes">
+              <div class="guide-mode-col">
+                <h3 class="guide-h3">离线模式</h3>
+                <p>无需显卡和接口密钥，内置规则流程即可完整体验速读、对比、图谱与导出，适合初次熟悉界面或离线环境。</p>
+              </div>
+              <div class="guide-mode-col">
+                <h3 class="guide-h3">在线 API <span class="guide-rec">推荐</span></h3>
+                <p>点击顶栏状态按钮即可配置通义千问、魔搭 API、DeepSeek 或兼容接口，适合日常写综述与开题。密钥仅驻留当前内存，不会写入磁盘。</p>
+              </div>
+              <div class="guide-mode-col">
+                <h3 class="guide-h3">本地显卡模式</h3>
+                <p>在配备 NVIDIA GPU 的机器上运行微调 Qwen2.5-7B 与 vLLM FP8 后自动连接，速度与准确率数据见「技术实测」。</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="guide-section guide-section-last" aria-labelledby="guide-keys-heading">
+            <h2 class="guide-h2" id="guide-keys-heading">快捷键与画布操作</h2>
+            <div class="guide-keys">
+              <div class="guide-key-item"><kbd>Ctrl</kbd> + <kbd>K</kbd><span>呼出并聚焦 Agent（首页聚焦主输入框）</span></div>
+              <div class="guide-key-item"><kbd>Enter</kbd><span>发送当前问题</span></div>
+              <div class="guide-key-item"><kbd>Shift</kbd> + <kbd>Enter</kbd><span>输入框内换行</span></div>
+              <div class="guide-key-item"><kbd>Esc</kbd><span>关闭已打开的弹窗</span></div>
+              <div class="guide-key-item">
+                <span class="guide-key-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+                </span>
+                <span>顶栏左右按钮可随时收起论文库或 Agent 面板，展开全宽视图</span>
+              </div>
+            </div>
+          </section>
+        </article>
+      </section>
       <footer class="footer">
         <div class="footer-inner">
           <span><strong>SciGraph v4.0</strong> · 科研文献阅读、综述写作与开题创新工作台</span>
