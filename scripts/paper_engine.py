@@ -1494,3 +1494,666 @@ def handle_pdf_or_txt_upload(filename: str, content_base64: str, title: str = ""
         "engine_used": mode_tag,
         "warning": warning,
     }
+
+
+# ==================== Academic Section Parsing & Keyword Locator ====================
+
+SECTION_CATEGORIES: List[Dict[str, str]] = [
+    {"key": "all", "label": "全部章节"},
+    {"key": "abstract", "label": "摘要"},
+    {"key": "intro", "label": "引言/背景"},
+    {"key": "related", "label": "相关工作"},
+    {"key": "method", "label": "核心方法"},
+    {"key": "experiments", "label": "实验/结果"},
+    {"key": "limitations", "label": "局限/讨论"},
+    {"key": "conclusion", "label": "结论"},
+    {"key": "other", "label": "其他正文"},
+]
+
+_HEADING_RULES: List[Tuple[str, str, re.Pattern[str]]] = [
+    ("abstract", "Abstract / 摘要", re.compile(r"^(?:(?:\d+|[IVX]+)\.?\s+)?(abstract|摘\s*要|内容提要)\s*[:：]?$", re.I)),
+    ("intro", "Introduction / 引言与背景", re.compile(r"^(?:(?:\d+(?:\.\d+)?|[IVX]+)\.?\s+)?(introduction|background|motivation|overview|引\s*言|绪\s*论|研究背景|背景与动机)\s*[:：]?$", re.I)),
+    ("related", "Related Work / 相关工作", re.compile(r"^(?:(?:\d+(?:\.\d+)?|[IVX]+)\.?\s+)?(related\s+works?|literature\s+review|prior\s+works?|preliminar(?:y|ies)|相关工作|文献综述|研究现状|预备知识)\s*[:：]?$", re.I)),
+    ("method", "Methodology / 核心方法", re.compile(r"^(?:(?:\d+(?:\.\d+)?|[IVX]+)\.?\s+)?(methods?|methodology|approach|proposed\s+\w+(?:\s+\w+)?|framework|architecture|model(?:\s+design)?|system\s+design|algorithm|方法|研究方法|核心方法|方法设计|模型架构|算法设计|本文方法)\s*[:：]?$", re.I)),
+    ("experiments", "Experiments / 实验与结果", re.compile(r"^(?:(?:\d+(?:\.\d+)?|[IVX]+)\.?\s+)?(experiments?|experimental\s+(?:setup|settings|results|evaluation)|evaluation|results?(?:\s+and\s+(?:analysis|discussion))?|ablation(?:\s+stud(?:y|ies))?|benchmarks?|实\s*验|实验设置|实验结果|结果与分析|性能评测|消融实验)\s*[:：]?$", re.I)),
+    ("limitations", "Limitations & Discussion / 局限与讨论", re.compile(r"^(?:(?:\d+(?:\.\d+)?|[IVX]+)\.?\s+)?(limitations?|discussion|future\s+works?|threats?\s+to\s+validity|broader\s+impact|局限性?|局限与不足|讨\s*论|未来工作|不足与展望)\s*[:：]?$", re.I)),
+    ("conclusion", "Conclusion / 总结与展望", re.compile(r"^(?:(?:\d+(?:\.\d+)?|[IVX]+)\.?\s+)?(conclusions?(?:\s+and\s+future\s+works?)?|concluding\s+remarks?|summary|结\s*论|总\s*结|总结与展望)\s*[:：]?$", re.I)),
+    ("other", "References / 参考文献", re.compile(r"^(?:(?:\d+|[IVX]+)\.?\s+)?(references|bibliography|acknowledg(?:e)?ments?|appendix(?:\s+[A-Z0-9]+)?|参考文献|致\s*谢|附\s*录)\s*[:：]?$", re.I)),
+]
+
+
+def _classify_heading_line(line: str) -> Optional[Tuple[str, str]]:
+    """Detect whether a single standalone line looks like an academic section heading."""
+    s = re.sub(r"^#{1,4}\s+", "", (line or "").strip())
+    if not s or len(s) > 76:
+        return None
+    if s.endswith((".", "。", ";", "；", ",", "，")) and not re.match(r"^\d+\.$", s):
+        return None
+    for cat, _, rx in _HEADING_RULES:
+        if rx.match(s):
+            return cat, s
+    # Catch numbered English headings like "3.2 Multi-Scale Wavelet Fusion"
+    m_num = re.match(r"^(\d+(?:\.\d+){0,2}|[IVX]{1,4})\.?\s+([A-Z][A-Za-z0-9\-/,:&\s]{2,56})$", s)
+    if m_num:
+        body = m_num.group(2).strip()
+        low = body.lower()
+        if len(body.split()) <= 8 and not low.startswith(("fig", "table", "eq", "step")):
+            if any(k in low for k in ("intro", "background", "motiv")):
+                return "intro", s
+            if any(k in low for k in ("related", "prior", "prelim", "survey")):
+                return "related", s
+            if any(k in low for k in ("method", "model", "arch", "framework", "approach", "design", "train", "align", "quant", "retriev", "pipeline", "module", "loss")):
+                return "method", s
+            if any(k in low for k in ("exper", "eval", "result", "bench", "ablat", "dataset", "metric", "compar", "latency", "throughput")):
+                return "experiments", s
+            if any(k in low for k in ("limit", "discuss", "future", "error", "case", "threat", "failure")):
+                return "limitations", s
+            if any(k in low for k in ("conclu", "summar")):
+                return "conclusion", s
+            return "other", s
+    # Catch Chinese numbered headings like "一、研究背景" or "3.2 实验分析"
+    m_zh = re.match(r"^(?:[一二三四五六七八九十]+[、.]|\d+(?:\.\d+){0,2}\s+)([\u4e00-\u9fffA-Za-z0-9\-/（）()]{2,26})$", s)
+    if m_zh:
+        low = m_zh.group(1).lower()
+        if any(k in low for k in ("摘要", "提要")):
+            return "abstract", s
+        if any(k in low for k in ("引言", "绪论", "背景", "动机")):
+            return "intro", s
+        if any(k in low for k in ("相关", "综述", "现状")):
+            return "related", s
+        if any(k in low for k in ("方法", "模型", "架构", "设计", "算法", "框架", "原理")):
+            return "method", s
+        if any(k in low for k in ("实验", "评测", "结果", "对比", "消融", "数据", "压测")):
+            return "experiments", s
+        if any(k in low for k in ("局限", "不足", "讨论", "误差", "案例")):
+            return "limitations", s
+        if any(k in low for k in ("结论", "总结", "展望")):
+            return "conclusion", s
+        return "other", s
+    return None
+
+
+def _split_paragraphs(text: str, max_len: int = 900) -> List[str]:
+    raw_paras = [re.sub(r"[ \t]+", " ", blk).strip() for blk in re.split(r"\n{2,}", text or "") if blk.strip()]
+    out: List[str] = []
+    for para in raw_paras:
+        if len(para) <= max_len:
+            out.append(para)
+            continue
+        sents = _split_sentences(para)
+        if not sents:
+            for i in range(0, len(para), max_len):
+                out.append(para[i : i + max_len].strip())
+            continue
+        buf = ""
+        for s in sents:
+            if buf and len(buf) + len(s) + 1 > max_len:
+                out.append(buf)
+                buf = s
+            else:
+                buf = f"{buf} {s}".strip() if buf else s
+        if buf:
+            out.append(buf)
+    return out
+
+
+def parse_paper_sections(paper: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str]:
+    """Split an uploaded PDF/TXT paper into academic sections, or build structured reading sections."""
+    ft = (paper.get("full_text") or "").strip()
+    sections: List[Dict[str, Any]] = []
+
+    if len(ft) >= 160:
+        lines = ft[:60000].split("\n")
+        current_cat = "abstract"
+        current_title = "开头 / 摘要与导言"
+        current_start = 0
+        buf_lines: List[str] = []
+        cursor = 0
+        detected_headings = 0
+
+        def _flush(end_pos: int) -> None:
+            body = "\n".join(buf_lines).strip()
+            if len(body) < 20:
+                return
+            paras = _split_paragraphs(body)
+            sections.append(
+                {
+                    "index": len(sections) + 1,
+                    "id": f"sec-{len(sections) + 1}",
+                    "category": current_cat,
+                    "title": current_title,
+                    "text": body,
+                    "paragraphs": paras,
+                    "char_start": current_start,
+                    "char_end": end_pos,
+                    "char_count": len(body),
+                    "source": "full_text",
+                }
+            )
+
+        for raw_line in lines:
+            line_len = len(raw_line) + 1
+            hit = _classify_heading_line(raw_line)
+            if hit:
+                _flush(cursor)
+                current_cat, current_title = hit
+                current_start = cursor
+                buf_lines = []
+                detected_headings += 1
+            else:
+                buf_lines.append(raw_line)
+            cursor += line_len
+        _flush(cursor)
+
+        if detected_headings >= 1 and sections:
+            return sections, "full_text_headings"
+
+        # Full text exists but lacks explicit heading markers: chunk cleanly by paragraph blocks
+        blocks = _split_paragraphs(ft[:45000], max_len=950)
+        chunked: List[Dict[str, Any]] = []
+        pos = 0
+        for i, blk in enumerate(blocks[:40], start=1):
+            low = blk.lower()
+            cat = "abstract" if i == 1 else "other"
+            if any(k in low for k in ("propose", "method", "architecture", "algorithm", "提出", "方法", "框架")):
+                cat = "method"
+            elif any(k in low for k in ("experiment", "benchmark", "table ", "accuracy", "f1", "psnr", "rmse", "实验", "指标")):
+                cat = "experiments"
+            elif any(k in low for k in ("limitation", "future work", "drawback", "however", "局限", "不足")):
+                cat = "limitations"
+            elif any(k in low for k in ("conclusion", "in summary", "结论", "总结")):
+                cat = "conclusion"
+            elif i == 2:
+                cat = "intro"
+            chunked.append(
+                {
+                    "index": i,
+                    "id": f"sec-{i}",
+                    "category": cat,
+                    "title": f"正文段落 #{i}",
+                    "text": blk,
+                    "paragraphs": [blk],
+                    "char_start": pos,
+                    "char_end": pos + len(blk),
+                    "char_count": len(blk),
+                    "source": "full_text",
+                }
+            )
+            pos += len(blk) + 2
+        if chunked:
+            return chunked, "full_text_paragraphs"
+
+    # Structured reading sections for starter packs / arXiv abstracts / pasted abstracts
+    raw_items = [
+        ("abstract", "中文速读摘要 (TL;DR)", paper.get("zh_summary", "")),
+        ("abstract", "原始摘要 (Abstract)", paper.get("abstract", "")),
+        ("intro", "研究背景与核心痛点", paper.get("problem", "")),
+        (
+            "method",
+            "核心方法与可复用模块",
+            (paper.get("method", "") or "")
+            + (
+                "\n\n关键可复用模块：" + " / ".join(paper.get("modules", []))
+                if paper.get("modules")
+                else ""
+            ),
+        ),
+        (
+            "experiments",
+            "数据集与关键实测结果",
+            "\n\n".join(
+                x
+                for x in [
+                    f"实验场景 / 数据集：{paper.get('datasets', '')}" if paper.get("datasets") else "",
+                    f"关键定量结果：{paper.get('metrics', '')}" if paper.get("metrics") else "",
+                    ("主要优势与亮点：\n" + "\n".join(f"- {s}" for s in paper.get("strengths", [])))
+                    if paper.get("strengths")
+                    else "",
+                ]
+                if x
+            ),
+        ),
+        (
+            "limitations",
+            "局限性与创新突破口",
+            "\n".join(f"{i}. {lim}" for i, lim in enumerate(paper.get("limitations", []), start=1)),
+        ),
+    ]
+    pos = 0
+    for cat, title, body in raw_items:
+        txt = (body or "").strip()
+        if not txt:
+            continue
+        sections.append(
+            {
+                "index": len(sections) + 1,
+                "id": f"sec-{len(sections) + 1}",
+                "category": cat,
+                "title": title,
+                "text": txt,
+                "paragraphs": _split_paragraphs(txt),
+                "char_start": pos,
+                "char_end": pos + len(txt),
+                "char_count": len(txt),
+                "source": "structured",
+            }
+        )
+        pos += len(txt) + 2
+    return sections, "structured_card"
+
+
+def get_paper_sections_payload(paper_id: str, query: str = "", category: str = "all") -> Dict[str, Any]:
+    """Return parsed sections for a single paper plus bilingual keyword match locations."""
+    papers = LIBRARY.get_target_papers([paper_id]) if paper_id else []
+    paper = next((p for p in papers if p["id"] == paper_id), None)
+    if paper is None:
+        return {"ok": False, "error": "未找到指定论文。"}
+
+    sections, parse_mode = parse_paper_sections(paper)
+    cat_counts: Dict[str, int] = {"all": len(sections)}
+    for s in sections:
+        cat_counts[s["category"]] = cat_counts.get(s["category"], 0) + 1
+
+    raw_q = (query or "").strip()
+    terms: List[str] = []
+    zh_expanded: List[str] = []
+    if raw_q:
+        terms.extend([t for t in re.split(r"[\s,，;；]+", raw_q) if len(t) >= 2 or ("\u4e00" <= t <= "\u9fff")])
+        _, zh_expanded = _expand_query_terms(raw_q)
+        for phrase in zh_expanded:
+            for w in phrase.split():
+                if len(w) >= 3 and w.lower() not in {t.lower() for t in terms}:
+                    terms.append(w)
+
+    cat_norm = (category or "all").strip().lower()
+    out_sections: List[Dict[str, Any]] = []
+    total_hits = 0
+    for s in sections:
+        low = s["text"].lower()
+        matched_terms: List[str] = []
+        hit_count = 0
+        for t in terms:
+            tl = t.lower()
+            c = low.count(tl)
+            if c > 0:
+                hit_count += c
+                matched_terms.append(t)
+        snippet = ""
+        if matched_terms:
+            first_t = matched_terms[0].lower()
+            idx = low.find(first_t)
+            st = max(0, idx - 60)
+            ed = min(len(s["text"]), idx + len(first_t) + 140)
+            snippet = ("…" if st > 0 else "") + s["text"][st:ed].replace("\n", " ") + ("…" if ed < len(s["text"]) else "")
+        total_hits += hit_count
+        if cat_norm != "all" and s["category"] != cat_norm:
+            continue
+        out_sections.append(
+            {
+                **s,
+                "hit_count": hit_count,
+                "matched_terms": matched_terms[:8],
+                "snippet": snippet,
+            }
+        )
+
+    if raw_q:
+        out_sections.sort(key=lambda x: (-x["hit_count"], x["index"]))
+
+    mode_labels = {
+        "full_text_headings": "PDF/全文自动识别章节标题",
+        "full_text_paragraphs": "PDF/全文按段落智能切分",
+        "structured_card": "结构化摘要分节视图（上传完整 PDF 可解锁逐章全文定位）",
+    }
+    return {
+        "ok": True,
+        "paper_id": paper["id"],
+        "title": paper.get("title_zh") or paper.get("title", ""),
+        "parse_mode": parse_mode,
+        "parse_label": mode_labels.get(parse_mode, parse_mode),
+        "categories": [
+            {**c, "count": cat_counts.get(c["key"], 0)}
+            for c in SECTION_CATEGORIES
+            if c["key"] == "all" or cat_counts.get(c["key"], 0) > 0
+        ],
+        "sections": out_sections,
+        "query": raw_q,
+        "highlight_terms": terms[:12],
+        "zh_expanded": zh_expanded,
+        "total_hits": total_hits,
+    }
+
+
+# ==================== Proposal & Presentation Slides Exporters ====================
+
+def _infer_topic_label(papers: List[Dict[str, Any]], hint: str = "") -> str:
+    if (hint or "").strip():
+        return hint.strip()
+    tag_counter: Counter = Counter()
+    for p in papers:
+        for t in p.get("tags") or []:
+            tag_counter[t] += 1
+    top = [t for t, _ in tag_counter.most_common(2)]
+    return "与".join(top) if top else (papers[0].get("title_zh") or papers[0].get("title", "指定科研方向"))
+
+
+def generate_proposal_markdown(
+    paper_ids: Optional[List[str]] = None,
+    topic_hint: str = "",
+    user_focus: str = "",
+) -> Dict[str, Any]:
+    """Generate a structured Chinese research thesis/project proposal draft in Markdown."""
+    t0 = time.perf_counter()
+    papers = LIBRARY.get_target_papers(paper_ids)
+    if not papers:
+        return {"ok": False, "error": "请先在论文库中导入或勾选至少 1 篇论文。"}
+
+    topic = _infer_topic_label(papers, topic_hint)
+    ideas_res = mine_research_ideas(paper_ids=[p["id"] for p in papers], user_focus=user_focus)
+    review_res = generate_related_work(
+        paper_ids=[p["id"] for p in papers],
+        language="zh",
+        style="thematic",
+        topic_hint=topic,
+    )
+
+    gaps = ideas_res.get("gaps", [])
+    ideas = ideas_res.get("ideas", [])
+    primary = ideas[0] if ideas else {}
+    engine_tag = ideas_res.get("engine_used", "本地结构化综合")
+
+    cmp_rows = [
+        "| 编号 | 论文（年份 / 来源） | 核心痛点 | 主要方法 | 数据集与关键指标 | 核心局限 |",
+        "| :---: | :--- | :--- | :--- | :--- | :--- |",
+    ]
+    for i, p in enumerate(papers, start=1):
+        lim = (p.get("limitations") or ["见原文"])[0]
+        def _cell(v: str, limit: int = 68) -> str:
+            s = re.sub(r"\s+", " ", (v or "").replace("|", "｜")).strip()
+            return s[:limit] + ("…" if len(s) > limit else "")
+        cmp_rows.append(
+            f"| [{i}] | {_cell(p.get('title_zh') or p.get('title',''), 44)} ({p.get('year','')}) | "
+            f"{_cell(p.get('problem',''))} | {_cell(p.get('method',''))} | "
+            f"{_cell(p.get('metrics') or p.get('datasets',''))} | {_cell(lim)} |"
+        )
+
+    gap_lines = []
+    for i, g in enumerate(gaps, start=1):
+        cites = "".join(f"[{c}]" for c in g.get("evidence_cites", []))
+        gap_lines.append(f"{i}. **{g.get('title', '研究空白')}** {cites}：{g.get('detail', '')}")
+
+    idea_blocks = []
+    for i, id_obj in enumerate(ideas, start=1):
+        sc = id_obj.get("scores") or {}
+        score_txt = f"新颖度 {sc.get('novelty', '-')}/5 ｜ 可行性 {sc.get('feasibility', '-')}/5 ｜ 算力友好度 {sc.get('efficiency', '-')}/5"
+        abls = "\n".join(f"   - {a}" for a in (id_obj.get("ablations") or []))
+        bases = "、".join(id_obj.get("baselines") or []) or "当前已选论文代表方法"
+        idea_blocks.append(
+            f"### 3.{i} {'【主推方案】' if i == 1 else '【备选方案】'}{id_obj.get('title', '')}\n"
+            f"- **综合评估**：{score_txt}\n"
+            f"- **核心科学假设**：{id_obj.get('hypothesis', '')}\n"
+            f"- **拟采用技术路线**：{id_obj.get('approach', '')}\n"
+            f"- **建议对比基线**：{bases}\n"
+            f"- **计划消融实验**：\n{abls or '   - 核心模块逐项移除消融与关键超参数敏感性分析'}\n"
+            f"- **潜在风险与预案**：{id_obj.get('risk', '先在小规模验证集快速验证再扩充全量实验。')}"
+        )
+
+    proposed_title = primary.get("title") or f"面向{topic}的高效可验证方法研究"
+    date_str = time.strftime("%Y-%m-%d")
+    refs_md = "\n".join(
+        f"- **[{i}]** {p.get('authors', 'Unknown')}. *{p.get('title', '')}*. {p.get('venue', '')}, {p.get('year', '')}."
+        + (f" (arXiv:{p['arxiv_id']})" if p.get("arxiv_id") else "")
+        for i, p in enumerate(papers, start=1)
+    )
+    bibtex_all = review_res.get("bibtex", "")
+
+    focus_line = f"> 结合研究者的自定义方向偏好：**{user_focus.strip()}**\n\n" if user_focus.strip() else ""
+    md = (
+        f"# 科研项目 / 学位论文开题报告（初稿）\n\n"
+        f"- **拟定题目**：{proposed_title}\n"
+        f"- **研究主题**：{topic}\n"
+        f"- **参考文献数**：{len(papers)} 篇（全部附出处编号与 BibTeX）\n"
+        f"- **生成日期**：{date_str} ｜ **引擎**：{engine_tag}\n\n"
+        f"{focus_line}"
+        f"---\n\n"
+        f"## 一、研究背景与选题意义\n\n"
+        f"近年来，围绕 **{topic}** 的研究取得了显著进展 [1]"
+        + (f"–[{len(papers)}]" if len(papers) > 1 else "")
+        + "。然而，在真实科研与工程落地场景中，现有代表工作仍面临精度、效率、可靠性或泛化能力之间的权衡。"
+        f"本报告系统梳理了 {len(papers)} 篇核心文献，归纳现有瓶颈，并提出具备可验证假设与完整消融设计的研究方案。\n\n"
+        f"### 1.1 已归纳的共性研究空白\n\n"
+        + ("\n".join(gap_lines) if gap_lines else "1. 现有方案在性能与计算成本之间的平衡仍有提升空间 [1]。")
+        + "\n\n## 二、国内外研究现状与文献对比\n\n"
+        + review_res.get("draft_md", "")
+        + "\n\n### 2.1 代表文献横向对比表\n\n"
+        + "\n".join(cmp_rows)
+        + "\n\n## 三、研究内容、创新点与技术路线\n\n"
+        + "\n\n".join(idea_blocks)
+        + "\n\n## 四、实验验证方案与评测口径\n\n"
+        f"1. **数据划分与防泄露**：严格隔离 Train / Val / Test 并执行跨集合去重，确保所有基线与本文方法在同一测试集及统一解码/推理口径下评测。\n"
+        f"2. **主实验与多维指标**：同时汇报**任务精度指标**（如准确率 / Macro-F1 / PSNR / RMSE 等）与**工程效率指标**（参数量、显存占用、吞吐量与 P99 延迟），避免单一指标失真。\n"
+        f"3. **消融与误差分析**：逐项验证核心模块贡献；针对负向消融或典型失败样本补充定性 Case Study 与根因归因。\n"
+        f"4. **可复现性保障**：固定随机种子，版本化管理训练 YAML 配置、自动化评测脚本与实验日志。\n\n"
+        f"## 五、阶段性进度计划（建议 12 周）\n\n"
+        f"| 阶段 | 时间周期 | 核心任务与交付物 | 里程碑验收标准 |\n"
+        f"| :---: | :---: | :--- | :--- |\n"
+        f"| 阶段 1 | 第 1–2 周 | 文献精读补齐、数据集清洗去重与基线复现 | 跑通 2 个以上代表基线并锁定统一评测脚本 |\n"
+        f"| 阶段 2 | 第 3–6 周 | 实现核心创新模块、完成主实验与关键消融 | 在验证集稳定超越强基线，记录完整对比曲线 |\n"
+        f"| 阶段 3 | 第 7–9 周 | 效率优化/部署压测、失败案例归因与稳健性验证 | 形成完整精度-效率权衡表与可视化图谱/图表 |\n"
+        f"| 阶段 4 | 第 10–12 周 | 撰写论文正文与 Related Work、整理开源代码与答辩 PPT | 完成初稿、可复现仓库与组会预答辩 |\n\n"
+        f"## 六、预期成果\n\n"
+        f"- 形成 1 套端到端可复现的代码仓库（含数据处理、训练配置、统一评测与可视化演示界面）。\n"
+        f"- 产出一套完整的横向对比与消融实验结果（含正/负向实验分析）。\n"
+        f"- 完成开题答辩汇报材料及 1 篇目标期刊/会议论文初稿。\n\n"
+        f"## 七、主要参考文献\n\n"
+        f"{refs_md}\n\n"
+        f"### 附录：BibTeX（可直接粘贴至 LaTeX / Overleaf）\n\n"
+        f"```bibtex\n{bibtex_all}\n```\n"
+    )
+
+    ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    return {
+        "ok": True,
+        "kind": "proposal",
+        "title": proposed_title,
+        "filename": "scigraph-research-proposal.md",
+        "markdown": md,
+        "paper_count": len(papers),
+        "char_count": len(md),
+        "engine_used": engine_tag,
+        "ms": ms,
+    }
+
+
+def generate_slides_outline(
+    paper_ids: Optional[List[str]] = None,
+    deck_type: str = "group_meeting",
+    topic_hint: str = "",
+    user_focus: str = "",
+) -> Dict[str, Any]:
+    """Generate a Marp / Slidev / Kimi / WPS-ready presentation outline in Markdown."""
+    t0 = time.perf_counter()
+    papers = LIBRARY.get_target_papers(paper_ids)
+    if not papers:
+        return {"ok": False, "error": "请先在论文库中导入或勾选至少 1 篇论文。"}
+
+    dtype = "defense" if deck_type == "defense" else "group_meeting"
+    topic = _infer_topic_label(papers, topic_hint)
+    ideas_res = mine_research_ideas(paper_ids=[p["id"] for p in papers], user_focus=user_focus)
+    timeline = ideas_res.get("timeline", [])
+    gaps = ideas_res.get("gaps", [])
+    ideas = ideas_res.get("ideas", [])
+    primary = ideas[0] if ideas else {}
+    engine_tag = ideas_res.get("engine_used", "本地结构化大纲")
+    date_str = time.strftime("%Y-%m-%d")
+
+    slides: List[str] = []
+    if dtype == "group_meeting":
+        deck_title = f"组会文献精读汇报：{topic}"
+        filename = "scigraph-group-meeting-slides.md"
+        slides.append(
+            f"# {deck_title}\n\n"
+            f"### 基于 {len(papers)} 篇核心文献的横向对比、方法拆解与启发思考\n\n"
+            f"- 汇报日期：{date_str}\n"
+            f"- 整理工具：SciGraph 科研论文助手\n\n"
+            f"> **演讲备注**：各位老师、同学好！今天我汇报的主题是「{topic}」，共串联了 {len(papers)} 篇代表论文，重点讲清它们各自解决什么痛点、怎么改进前人，以及对我们课题有什么启发。"
+        )
+        toc = "\n".join(f"{i}. **[{i}]** {p.get('title_zh') or p.get('title','')}（{p.get('year','')} · {p.get('venue','')}）" for i, p in enumerate(papers, start=1))
+        slides.append(
+            f"## 本次汇报脉络与论文清单\n\n"
+            f"{toc}\n\n"
+            f"**建议版式**：左侧放 4 步目录条（背景 → 逐篇拆解 → 横向对比 → 启发与下一步），右侧放上方时间轴卡片。\n\n"
+            f"> **演讲备注**：这 {len(papers)} 篇文献按问题演进串在一起，先看整体时间线，再逐篇抓核心创新，最后落到我们可复用的模块和创新点上。"
+        )
+        tl_lines = "\n".join(
+            f"- **{t.get('year','')} · [{t.get('cite','')}] {t.get('short_title','')}**：{t.get('delta','')}"
+            for t in timeline
+        )
+        slides.append(
+            f"## 技术演进时间线（后一篇如何改进前一篇？）\n\n"
+            f"{tl_lines}\n\n"
+            f"**建议配图**：横向箭头时间轴，节点高亮关键指标跃迁或新引入模块。\n\n"
+            f"> **演讲备注**：把论文按年份铺开可以看到非常清晰的演进规律——每一篇都在直击前一篇最核心的瓶颈。"
+        )
+        for i, p in enumerate(papers[:6], start=1):
+            mods = " / ".join((p.get("modules") or [])[:4]) or "见正文"
+            lim = (p.get("limitations") or ["见原文讨论"])[0]
+            strength = (p.get("strengths") or [p.get("zh_summary", "")])[0]
+            slides.append(
+                f"## 论文精读 [{i}]：{p.get('title_zh') or p.get('title','')}\n\n"
+                f"*{p.get('title','')}*（{p.get('year','')} · {p.get('venue','')}）\n\n"
+                f"- **一句话总结**：{p.get('zh_summary','')}\n"
+                f"- **核心痛点**：{p.get('problem','')}\n"
+                f"- **方法思路**：{p.get('method','')}\n"
+                f"- **可复用模块**：`{mods}`\n"
+                f"- **数据集与结果**：{p.get('metrics') or p.get('datasets','')}\n"
+                f"- **局限 / 批判思考**：{lim}\n\n"
+                f"**建议配图**：左侧放原论文核心架构图（Figure 1/2），右侧放 3 条彩色结论标签。\n\n"
+                f"> **演讲备注**：第 {i} 篇最值得我们关注的是「{strength}」；但它也存在明显短板——{lim}，这正好引出下一篇改进或我们的研究切入点。"
+            )
+    else:
+        deck_title = f"开题答辩汇报：{primary.get('title') or topic}"
+        filename = "scigraph-defense-slides.md"
+        slides.append(
+            f"# {primary.get('title') or f'面向{topic}的方法研究'}\n\n"
+            f"### 学位论文 / 科研课题开题答辩\n\n"
+            f"- 研究方向：{topic}\n"
+            f"- 汇报日期：{date_str}\n\n"
+            f"> **演讲备注**：各位评审老师好，我开题汇报的题目是「{primary.get('title') or topic}」。下面我将从研究背景、文献综述与空白、研究方案与创新点、实验设计与进度计划四个部分进行汇报。"
+        )
+        slides.append(
+            f"## 汇报提纲\n\n"
+            f"1. **研究背景与问题提出**（为什么要做？）\n"
+            f"2. **国内外研究现状与演进脉络**（别人做到哪了？）\n"
+            f"3. **现有研究空白与选题切入点**（还缺什么？）\n"
+            f"4. **核心研究方案与预期创新点**（我打算怎么做？）\n"
+            f"5. **实验验证、消融设计与进度计划**（怎么证明有效？）\n\n"
+            f"> **演讲备注**：整体汇报预计 8–10 分钟，重点放在第 3、4 部分的切入点与技术路线。"
+        )
+        tl_lines = "\n".join(
+            f"- **{t.get('year','')} · [{t.get('cite','')}] {t.get('short_title','')}**：{t.get('delta','')}"
+            for t in timeline
+        )
+        slides.append(
+            f"## 国内外研究现状与演进脉络\n\n"
+            f"{tl_lines}\n\n"
+            f"**建议配图**：直接导出 SciGraph「关系图谱」页的 **SVG 矢量概念图** 贴入本页右侧，直观展示跨文献方法关系。\n\n"
+            f"> **演讲备注**：我调研了本领域 {len(papers)} 篇核心文献，整体技术路线呈现出明显的阶段性演进。"
+        )
+
+    # Shared: comparison table slide
+    tbl = ["| 论文 | 核心方法 | 关键指标 | 主要局限 |", "| :--- | :--- | :--- | :--- |"]
+    for i, p in enumerate(papers[:6], start=1):
+        nm = (p.get("title_zh") or p.get("title", ""))[:22]
+        mt = (p.get("method") or "")[:34].replace("|", "｜")
+        rs = (p.get("metrics") or p.get("datasets") or "")[:30].replace("|", "｜")
+        lm = ((p.get("limitations") or ["—"])[0])[:32].replace("|", "｜")
+        tbl.append(f"| [{i}] {nm} ({p.get('year','')}) | {mt}… | {rs} | {lm} |")
+    slides.append(
+        "## 多篇代表方法横向对比\n\n"
+        + "\n".join(tbl)
+        + "\n\n**建议配图**：用高亮色标出各方案缺失项（红/琥珀色）与本文目标定位行（蓝色加粗）。\n\n"
+        f"> **演讲备注**：这张对比矩阵把 {len(papers)} 篇论文放在同一维度下看，最后一列「主要局限」直接暴露了当前尚未被同时解决的痛点。"
+    )
+
+    # Shared: research gaps slide
+    gap_md = "\n".join(
+        f"- **空白 {i} · {g.get('title','')}** {''.join(f'[{c}]' for c in g.get('evidence_cites',[]))}：{g.get('detail','')}"
+        for i, g in enumerate(gaps, start=1)
+    ) or "- 现有方案在精度、效率与可验证性之间仍存在明显权衡 [1]。"
+    slides.append(
+        f"## 提炼出的共性研究空白（Gap Analysis）\n\n"
+        f"{gap_md}\n\n"
+        f"**建议版式**：三列痛点卡片 + 底部汇总箭头指向「本文核心研究问题」。\n\n"
+        f"> **演讲备注**：总结来看，现有工作主要留下上述 {max(1, len(gaps))} 个可发表、可验证的研究空白，也是我们后续工作的直接动机。"
+    )
+
+    # Shared: proposed innovation & architecture slide(s)
+    for idx, id_obj in enumerate(ideas[: (2 if dtype == "defense" else 1)], start=1):
+        sc = id_obj.get("scores") or {}
+        abls = "\n".join(f"  - {a}" for a in (id_obj.get("ablations") or [])[:4])
+        slides.append(
+            f"## {'拟采用核心方案' if idx == 1 else '备选拓展方向'}：{id_obj.get('title','')}\n\n"
+            f"- **评分参考**：新颖度 `{sc.get('novelty','-')}/5` · 可行性 `{sc.get('feasibility','-')}/5` · 算力友好 `{sc.get('efficiency','-')}/5`\n"
+            f"- **科学假设**：{id_obj.get('hypothesis','')}\n"
+            f"- **技术路线**：{id_obj.get('approach','')}\n"
+            f"- **拟对比基线**：{'、'.join(id_obj.get('baselines') or ['代表基线'])}\n"
+            f"- **关键消融**：\n{abls or '  - 核心模块消融与效率开销分析'}\n\n"
+            f"**建议配图**：绘制端到端流程图，用虚线框标出本文新增/改进模块及输入输出维度。\n\n"
+            f"> **演讲备注**：针对前述空白，我提出的核心思路是「{id_obj.get('title','')}」。同时我们提前规划了风险预案：{id_obj.get('risk','先小规模验证再全量扩展。')}"
+        )
+
+    # Plan / next steps slide
+    if dtype == "defense":
+        slides.append(
+            "## 实验计划与 12 周进度安排\n\n"
+            "- **第 1–2 周**：数据清洗与严格去重隔离、复现代表强基线\n"
+            "- **第 3–6 周**：搭建本文方法、跑通主实验与核心消融实验\n"
+            "- **第 7–9 周**：推理/效率优化、失败案例归因与稳健性测试\n"
+            "- **第 10–12 周**：论文撰写、开源整理与预答辩修改\n\n"
+            "**建议配图**：横向四阶段甘特图，标出 3 个关键 Milestone 检查点。\n\n"
+            "> **演讲备注**：整个计划预留了充足的消融和误差分析缓冲时间，确保结果扎实可复现。"
+        )
+    else:
+        slides.append(
+            "## 对本课题的启发与下周行动计划\n\n"
+            f"- **可直接复用**：优先借鉴上述文献中的 `{ ' / '.join((papers[0].get('modules') or ['核心模块'])[:2]) }` 设计思路\n"
+            "- **下周最小验证实验（MVP）**：在现有数据集上先跑通对比基线与 1 组消融，确认收益方向\n"
+            "- **待讨论问题**：是否优先追求指标上限，还是同步约束单卡显存与推理延迟？\n\n"
+            "> **演讲备注**：以上就是本周的文献梳理，最后列了 1 个想请教老师和师兄师姐的取舍问题，欢迎大家拍砖！"
+        )
+
+    # Closing Q&A slide
+    slides.append(
+        "# Thank You · Q & A\n\n"
+        "### 敬请各位老师、同学批评指正！\n\n"
+        f"- 本大纲共 **{len(slides) + 1} 页**，支持直接导入 **Marp / Slidev / Kimi PPT / WPS AI / Gamma** 一键排版生成 `.pptx`\n"
+        f"- 关联文献：{len(papers)} 篇（均已备好规范 BibTeX）\n\n"
+        "> **演讲备注**：感谢聆听！请问各位老师和同学有什么问题或建议？"
+    )
+
+    header = (
+        "---\n"
+        "marp: true\n"
+        "theme: default\n"
+        "paginate: true\n"
+        "---\n\n"
+    )
+    numbered = [
+        f"<!-- Slide {i}/{len(slides)} -->\n{body}"
+        for i, body in enumerate(slides, start=1)
+    ]
+    md = header + "\n\n---\n\n".join(numbered) + "\n"
+    ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    return {
+        "ok": True,
+        "kind": "slides",
+        "deck_type": dtype,
+        "title": deck_title,
+        "filename": filename,
+        "slide_count": len(slides),
+        "markdown": md,
+        "paper_count": len(papers),
+        "engine_used": engine_tag,
+        "ms": ms,
+    }

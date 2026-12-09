@@ -164,44 +164,105 @@
         </div>
       </div>
 
-      <!-- Grounded Multi-Paper RAG Q&A -->
+      <!-- Grounded Multi-Paper RAG Q&A & Multi-Turn Tool-Calling Agent -->
       <div class="card qa-card">
-        <div class="panel-head">
+        <div class="panel-head qa-top-head">
           <div>
-            <h3>基于原文的跨论文问答（带 <code>[1]</code> <code>[2]</code> 引用核查）</h3>
-            <span class="panel-sub">只依据已勾选论文的真实内容回答，每条结论附可点击出处编号，自动拦截虚假引用</span>
+            <h3>科研精读 Agent 对话与原文问答（带 <code>[1]</code> <code>[2]</code> 引用核查）</h3>
+            <span class="panel-sub">参考 ModelScope-Agent 工具调用范式：支持多轮记忆追问、7 个真实可开关工具与透明执行轨迹；也可切换单轮快速检索</span>
           </div>
-          <span class="verdict-badge neutral hidden" id="qa-cite-badge"></span>
-        </div>
-
-        <div class="search-row">
-          <div class="input-icon-wrap">
-            <svg class="input-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <input id="qa-input" type="text" placeholder="用中文或英文提问，如：这几篇论文各自最大的缺点和局限是什么？它们怎么选？" />
+          <div class="segmented" id="qa-mode-switcher" role="tablist" aria-label="问答模式切换">
+            <button class="seg-btn active" data-qamode="agent" type="button">多轮智能体对话</button>
+            <button class="seg-btn" data-qamode="rag" type="button">单轮原文速查</button>
           </div>
-          <button class="btn btn-primary" id="btn-run-qa" type="button">提问并查证</button>
         </div>
 
-        <div class="preset-chips" id="qa-prompts" style="margin-top: 10px;">
-          <button class="chip" data-q="这几篇论文各自最大的缺点和局限是什么？" type="button">各自的缺点与局限？</button>
-          <button class="chip" data-q="横向对比一下这些方法的核心区别与优缺点" type="button">对比核心区别与优缺点</button>
-          <button class="chip" data-q="整理它们用到的数据集和关键实验指标" type="button">汇总数据集与指标</button>
-          <button class="chip" data-q="如果只有单张显卡，这些方案该如何取舍或结合？" type="button">单卡如何取舍与结合？</button>
-        </div>
-
-        <div class="qa-result-grid hidden" id="qa-result-grid">
-          <div class="qa-answer-pane">
-            <div class="qa-pane-head">
-              <span class="mono-label">回答结果（点击 [1] 定位右侧原文）</span>
-              <span class="mono muted-text" id="qa-meta"></span>
+        <!-- Mode A: Multi-Turn Tool-Calling Agent -->
+        <div id="qa-agent-pane">
+          <div class="agent-bar">
+            <div class="agent-bar-left">
+              <button class="icon-btn" id="btn-toggle-toolbox" type="button">⚙ 工具箱 (<span id="toolbox-count">7/7</span>)</button>
+              <span class="sel-pill" id="chat-mem-pill">会话记忆：0 轮</span>
+              <span class="verdict-badge neutral hidden" id="chat-cite-badge"></span>
             </div>
-            <div class="md-body" id="qa-answer-body"></div>
+            <button class="text-btn" id="btn-reset-chat" type="button">清空对话记忆</button>
           </div>
-          <div class="qa-evidence-pane">
-            <div class="qa-pane-head">
-              <span class="mono-label">检索到的原文证据片段</span>
+
+          <div class="toolbox-panel hidden" id="agent-toolbox">
+            <div class="toolbox-head">
+              <span class="mono-label">TOOL_REGISTRY · 已注册工具（勾选控制 Agent 可调用的能力）</span>
+              <span class="muted-text" style="font-size:11.5px;">支持本地离线规则规划 / 云端 LLM 自主 ReAct 调用</span>
             </div>
-            <div class="evidence-cards" id="qa-evidence-list"></div>
+            <div class="toolbox-grid" id="agent-toolbox-grid"></div>
+          </div>
+
+          <div class="chat-layout">
+            <div class="chat-main">
+              <div class="chat-thread" id="chat-thread"></div>
+              <div class="preset-chips" id="chat-prompts" style="margin-top: 8px;">
+                <button class="chip" data-cq="对比一下第 1 篇和第 2 篇的方法与局限" type="button">对比第 1 篇和第 2 篇</button>
+                <button class="chip" data-cq="先查这些论文的局限性，再帮我挖开题创新点" type="button">查局限 + 挖创新点（2步联调）</button>
+                <button class="chip" data-cq="帮我联网去 arXiv 补搜 3 篇最新相关论文" type="button">联网补搜 arXiv 论文</button>
+                <button class="chip" data-cq="帮我生成一份组会论文精读 PPT 大纲" type="button">生成组会 PPT 大纲</button>
+                <button class="chip" data-cq="抽关系: In this paper, [[ MWC-Net ]] improves << hyperspectral image compression >>." type="button">调用专家模型抽关系</button>
+              </div>
+              <div class="search-row" style="margin-top: 8px;">
+                <div class="input-icon-wrap">
+                  <svg class="input-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  <input id="chat-input" type="text" placeholder="连续追问或下达任务，如：展开第 2 篇的方法细节 / 刚才那两篇怎么结合 / 生成开题答辩 PPT..." />
+                </div>
+                <button class="btn btn-primary" id="btn-send-chat" type="button">发送指令</button>
+              </div>
+            </div>
+
+            <aside class="chat-ev-pane" aria-label="对话引用证据">
+              <div class="qa-pane-head">
+                <span class="mono-label">本轮调用的原文证据</span>
+                <span class="mono muted-text" id="chat-ev-count">0 条</span>
+              </div>
+              <div class="evidence-cards" id="chat-ev-list">
+                <div class="muted-text" style="font-size:12px;padding:14px 4px;line-height:1.6;">
+                  发送问题后，Agent 检索到的章节原话与对比依据会展示在这里；点击回答中的 <code>[1]</code> <code>[2]</code> 可高亮溯源。
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- Mode B: Single-Turn Grounded RAG Q&A -->
+        <div class="hidden" id="qa-rag-pane">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+            <span class="verdict-badge neutral hidden" id="qa-cite-badge"></span>
+          </div>
+          <div class="search-row">
+            <div class="input-icon-wrap">
+              <svg class="input-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <input id="qa-input" type="text" placeholder="用中文或英文提问，如：这几篇论文各自最大的缺点和局限是什么？它们怎么选？" />
+            </div>
+            <button class="btn btn-primary" id="btn-run-qa" type="button">提问并查证</button>
+          </div>
+
+          <div class="preset-chips" id="qa-prompts" style="margin-top: 10px;">
+            <button class="chip" data-q="这几篇论文各自最大的缺点和局限是什么？" type="button">各自的缺点与局限？</button>
+            <button class="chip" data-q="横向对比一下这些方法的核心区别与优缺点" type="button">对比核心区别与优缺点</button>
+            <button class="chip" data-q="整理它们用到的数据集和关键实验指标" type="button">汇总数据集与指标</button>
+            <button class="chip" data-q="如果只有单张显卡，这些方案该如何取舍或结合？" type="button">单卡如何取舍与结合？</button>
+          </div>
+
+          <div class="qa-result-grid hidden" id="qa-result-grid">
+            <div class="qa-answer-pane">
+              <div class="qa-pane-head">
+                <span class="mono-label">回答结果（点击 [1] 定位右侧原文）</span>
+                <span class="mono muted-text" id="qa-meta"></span>
+              </div>
+              <div class="md-body" id="qa-answer-body"></div>
+            </div>
+            <div class="qa-evidence-pane">
+              <div class="qa-pane-head">
+                <span class="mono-label">检索到的原文证据片段</span>
+              </div>
+              <div class="evidence-cards" id="qa-evidence-list"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -229,7 +290,9 @@
               <input id="idea-focus-input" type="text" placeholder="可选：填入你的专长或想融入的方向（如：单卡轻量化部署、小波变换、防幻觉、概率区间预测）..." />
             </div>
             <button class="btn btn-primary" id="btn-mine-ideas" type="button">挖掘空白与创新点</button>
-            <button class="btn btn-secondary" id="btn-export-ideas" type="button">导出开题提案 (.md)</button>
+            <button class="btn btn-secondary" id="btn-open-proposal" type="button">生成开题报告</button>
+            <button class="btn btn-secondary" id="btn-open-slides" type="button">生成 PPT 大纲</button>
+            <button class="icon-btn" id="btn-export-ideas" type="button" title="仅导出简版空白与创新点提案">简版 .md</button>
           </div>
           <div class="studio-hint-row">
             <span id="idea-sel-note" class="muted-text">将分析当前论文库中已勾选的论文，自动梳理演进路线 → 共性局限 → 备选创新点与消融实验方案。</span>
@@ -745,6 +808,7 @@
           <button class="preset-opt" data-preset="auto" type="button">自动判断</button>
           <button class="preset-opt" data-preset="demo" type="button">离线模式（0 费用）</button>
           <button class="preset-opt" data-preset="qwen" type="button">通义千问（推荐）</button>
+          <button class="preset-opt" data-preset="modelscope" type="button">魔搭 API</button>
           <button class="preset-opt" data-preset="deepseek" type="button">DeepSeek API</button>
           <button class="preset-opt" data-preset="vllm" type="button">AutoDL 本地显卡</button>
         </div>
@@ -770,6 +834,40 @@
         <div class="modal-foot-right">
           <button class="btn btn-ghost" id="btn-cancel-cfg" type="button">取消</button>
           <button class="btn btn-primary" id="btn-save-cfg" type="button">保存并应用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Preview Modal (Proposal / Slides Outline / Agent Artifact) -->
+  <div class="modal-backdrop hidden" id="export-modal" role="dialog" aria-modal="true" aria-labelledby="exp-modal-title">
+    <div class="modal-dialog wide">
+      <div class="modal-head">
+        <div>
+          <h3 id="exp-modal-title">导出文稿预览</h3>
+          <p class="modal-sub" id="exp-modal-sub">支持直接复制或下载为 Markdown（PPT 大纲兼容 Marp / Slidev / Kimi / WPS AI 一键转幻灯片）</p>
+        </div>
+        <button class="icon-btn" id="close-export-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="exp-toolbar">
+        <div class="mini-seg hidden" id="exp-slides-seg">
+          <button class="mini-seg-btn active" data-dtype="group_meeting" type="button">组会论文精读</button>
+          <button class="mini-seg-btn" data-dtype="defense" type="button">开题答辩汇报</button>
+        </div>
+        <div class="mini-seg" id="exp-view-seg" style="margin-left:auto;">
+          <button class="mini-seg-btn active" data-emode="preview" type="button">排版预览</button>
+          <button class="mini-seg-btn" data-emode="raw" type="button">Markdown 源码</button>
+        </div>
+      </div>
+      <div class="modal-body exp-body">
+        <div class="md-body" id="exp-preview-body"></div>
+        <pre class="code-box mono hidden" id="exp-raw-code" style="white-space:pre-wrap;word-break:break-word;font-size:12px;"></pre>
+      </div>
+      <div class="modal-foot">
+        <span class="mono muted-text" id="exp-meta-info" style="font-size:11.5px;"></span>
+        <div class="modal-foot-right">
+          <button class="btn btn-secondary" id="btn-exp-copy" type="button">复制全文</button>
+          <button class="btn btn-primary" id="btn-exp-download" type="button">下载 .md 文件</button>
         </div>
       </div>
     </div>

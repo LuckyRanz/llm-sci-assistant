@@ -54,10 +54,10 @@ license: MIT License
 
 ### 5 大核心页面
 
-1. **论文库与速读**：拖拽上传 `.pdf / .txt / .md`（支持 `pypdf` 及内置纯 Python `FlateDecode` 回退）、实时搜索 arXiv（中文关键词自动双语扩展）、粘贴摘要导入，内置 **3 套预置真实论文包**（大模型微调与科研 Agent / 时序与风速预测 / 高光谱图像压缩）。
-2. **对比与问答**：Elicit 风格多篇论文横向对比表（导出 Markdown / Excel 兼容 CSV）+ PaperQA2 风格双语 BM25 原文问答（保证每篇勾选论文均有代表证据片段，点击 `[1]..[N]` 高亮溯源并自动核验虚假引用）。
+1. **论文库与速读**：拖拽上传 `.pdf / .txt / .md`（支持 `pypdf` 及内置纯 Python `FlateDecode` 回退）、实时搜索 arXiv（中文关键词自动双语扩展）、粘贴摘要导入，内置 **3 套预置真实论文包**；右侧支持 **「结构化速读卡 / 章节与原文定位」** 双视图，自动切分 PDF/全文学术章节（摘要 / 背景 / 相关工作 / 方法 / 实验 / 局限 / 结论），支持双语关键词高亮与一键带入多轮对话追问。
+2. **对比与问答（含多轮工具调用 Agent）**：Elicit 风格多篇论文横向对比表（导出 Markdown / Excel 兼容 CSV）+ **参考 ModelScope-Agent `BaseTool` / `TOOL_REGISTRY` 范式的多轮科研 Agent 对话**（挂载 **7 个可开关真实工具**：论文库总览、章节原文检索、多篇横向对比、联网搜 arXiv、专家关系抽取、创新点挖掘、综述/开题/PPT 生成；带会话记忆、可折叠 ReAct 执行轨迹、对话内 arXiv 一键入库与 `[1]..[N]` 引用核验），并保留 PaperQA2 风格单轮原文速查模式。
 3. **综述与创新点**：
-   - **开题与创新点挖掘（Gap & Idea Finder）**：技术演进时间线 → 共性研究空白（附 `[1]` 依据）→ 可执行创新点提案（含新颖度/可行性/算力需求评分、科学假设、技术路线、推荐基线与消融清单），支持导出 `.md`。
+   - **开题与创新点挖掘（Gap & Idea Finder）**：技术演进时间线 → 共性研究空白（附 `[1]` 依据）→ 可执行创新点提案（含三维评分、科学假设、技术路线、推荐基线与消融清单），支持全屏预览并一键导出 **完整开题报告初稿（`.md`）** 与 **组会精读 / 开题答辩 PPT 大纲（`.md`，兼容 Marp / Slidev / Kimi / WPS AI 一键排版）**。
    - **Related Work 综述写作**：支持中文 / SCI 英文 × 按技术路线 / 时间演进 / 对比批判 3 种组织风格，自动打包全部论文 `references.bib`。
 4. **关系图谱**：支持 **当前论文库跨篇概念图谱**、**ACL SciERC LangGraph 自检 Agent 演示**（含「模拟 AI 写错后自动改错」前后 Diff 与多跳关联链高亮）、**单句划词提取测试**；纯 SVG 力导向/分层双布局，无重叠两行换行与矢量 `SVG / JSON` 导出。
 5. **技术与实测**：通俗术语小词典、4 视角亮点切换、全套交互式 SVG 实测图表（含 **2.0s SLA 红线** 与 24 GiB 显存分布条）以及 **5 条真实工程踩坑与消融归因心得**。
@@ -213,7 +213,8 @@ llm-sci-assistant/
 │   └── preview_benchmarks.png      # RTX 4090 实测图表看板
 ├── scripts/
 │   ├── web_server.py               # FastAPI 服务（含零依赖 stdlib HTTP 回退）
-│   ├── paper_engine.py             # PDF/TXT 解析、arXiv 检索、RAG 问答、综述与创新点引擎
+│   ├── research_agent.py           # ModelScope-Agent 风格工具注册表、多轮记忆与 ReAct 对话循环
+│   ├── paper_engine.py             # PDF/TXT 章节解析、arXiv 检索、RAG 问答、开题/PPT 导出引擎
 │   ├── sci_agent.py                # LangGraph 4 节点状态机、选择性重试与 3 重防幻觉校验
 │   ├── benchmarks.py               # 真实 RTX 4090 实验数据与 7 类关系本体
 │   ├── prepare_data.py             # SciERC 下载、清洗、去重与 LLaMA-Factory 注册
@@ -243,7 +244,7 @@ llm-sci-assistant/
 
 - 模型与框架：[Qwen2.5](https://github.com/QwenLM/Qwen2.5)、[LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory)、[vLLM](https://github.com/vllm-project/vllm)、[LangGraph](https://github.com/langchain-ai/langgraph)
 - 数据集：[ACL SciERC (`hrithikpiyush/scierc`)](https://huggingface.co/datasets/hrithikpiyush/scierc)
-- 科研 Agent 产品设计参考：[Ai2 ScholarQA](https://github.com/allenai/ai2-scholarqa-lib)、[PaperQA2](https://github.com/Future-House/paper-qa)、[Elicit](https://elicit.com/)、[MIT SciAgents](https://github.com/lamm-mit/SciAgentsDiscovery)
+- 科研 Agent 产品设计参考：[ModelScope-Agent](https://github.com/modelscope/modelscope-agent)、[Ai2 ScholarQA](https://github.com/allenai/ai2-scholarqa-lib)、[PaperQA2](https://github.com/Future-House/paper-qa)、[Elicit](https://elicit.com/)、[MIT SciAgents](https://github.com/lamm-mit/SciAgentsDiscovery)
 
 ## License
 

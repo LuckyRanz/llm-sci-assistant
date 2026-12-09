@@ -31,10 +31,18 @@ from paper_engine import (  # noqa: E402
     analyze_paper,
     answer_papers_question,
     build_library_graph,
+    generate_proposal_markdown,
     generate_related_work,
+    generate_slides_outline,
+    get_paper_sections_payload,
     handle_pdf_or_txt_upload,
     mine_research_ideas,
     search_arxiv,
+)
+from research_agent import (  # noqa: E402
+    list_registered_tools,
+    reset_research_session,
+    run_research_chat,
 )
 from sci_agent import (  # noqa: E402
     CORPUS_STORE,
@@ -194,10 +202,57 @@ def handle_ideas(body: Dict[str, Any]) -> Dict[str, Any]:
     )
 
 
+def handle_paper_sections(body: Dict[str, Any]) -> Dict[str, Any]:
+    return get_paper_sections_payload(
+        paper_id=str(body.get("paper_id", "")),
+        query=str(body.get("query", "")),
+        category=str(body.get("category", "all")),
+    )
+
+
+def handle_export_proposal(body: Dict[str, Any]) -> Dict[str, Any]:
+    return generate_proposal_markdown(
+        paper_ids=body.get("paper_ids"),
+        topic_hint=str(body.get("topic_hint", "")),
+        user_focus=str(body.get("user_focus", "")),
+    )
+
+
+def handle_export_slides(body: Dict[str, Any]) -> Dict[str, Any]:
+    return generate_slides_outline(
+        paper_ids=body.get("paper_ids"),
+        deck_type=str(body.get("deck_type", "group_meeting")),
+        topic_hint=str(body.get("topic_hint", "")),
+        user_focus=str(body.get("user_focus", "")),
+    )
+
+
+def handle_agent_tools() -> Dict[str, Any]:
+    return {"ok": True, "tools": list_registered_tools()}
+
+
+def handle_agent_chat(body: Dict[str, Any]) -> Dict[str, Any]:
+    enabled = body.get("enabled_tools")
+    enabled_list = [str(x) for x in enabled] if isinstance(enabled, list) else None
+    return run_research_chat(
+        message=str(body.get("message", "")),
+        session_id=body.get("session_id"),
+        paper_ids=body.get("paper_ids"),
+        enabled_tools=enabled_list,
+        max_steps=int(body.get("max_steps", 3) or 3),
+    )
+
+
+def handle_agent_session_reset(body: Dict[str, Any]) -> Dict[str, Any]:
+    return reset_research_session(str(body.get("session_id", "")))
+
+
 POST_ROUTES = {
     "/api/config": handle_config_update,
     "/api/test-connection": handle_test_connection,
     "/api/agent": handle_agent,
+    "/api/agent/chat": handle_agent_chat,
+    "/api/agent/sessions/reset": handle_agent_session_reset,
     "/api/extract": handle_extract,
     "/api/papers/load-pack": handle_papers_load_pack,
     "/api/papers/add": handle_papers_add,
@@ -205,10 +260,13 @@ POST_ROUTES = {
     "/api/papers/select": handle_papers_select,
     "/api/papers/delete": handle_papers_delete,
     "/api/papers/graph": handle_papers_graph,
+    "/api/papers/sections": handle_paper_sections,
     "/api/arxiv/search": handle_arxiv_search,
     "/api/qa": handle_qa,
     "/api/review": handle_review,
     "/api/ideas": handle_ideas,
+    "/api/export/proposal": handle_export_proposal,
+    "/api/export/slides": handle_export_slides,
 }
 
 
@@ -244,6 +302,10 @@ if HAS_FASTAPI:
     @app.get("/api/papers")
     def api_papers() -> Dict[str, Any]:
         return handle_papers_list()
+
+    @app.get("/api/agent/tools")
+    def api_agent_tools() -> Dict[str, Any]:
+        return handle_agent_tools()
 
     @app.post("/api/config")
     def api_config(body: Dict[str, Any] = Body(default={})) -> JSONResponse:
@@ -301,6 +363,26 @@ if HAS_FASTAPI:
     @app.post("/api/ideas")
     def api_ideas(body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
         return handle_ideas(body)
+
+    @app.post("/api/agent/chat")
+    def api_agent_chat(body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
+        return handle_agent_chat(body)
+
+    @app.post("/api/agent/sessions/reset")
+    def api_agent_session_reset(body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
+        return handle_agent_session_reset(body)
+
+    @app.post("/api/papers/sections")
+    def api_paper_sections(body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
+        return handle_paper_sections(body)
+
+    @app.post("/api/export/proposal")
+    def api_export_proposal(body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
+        return handle_export_proposal(body)
+
+    @app.post("/api/export/slides")
+    def api_export_slides(body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
+        return handle_export_slides(body)
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -360,6 +442,8 @@ def _run_stdlib_server(host: str, port: int) -> None:
                 self._send_json(get_benchmarks_payload())
             elif p == "/api/papers":
                 self._send_json(handle_papers_list())
+            elif p == "/api/agent/tools":
+                self._send_json(handle_agent_tools())
             elif p in ("/", "/index.html"):
                 self._send_file(STATIC_DIR / "index.html")
             elif p.startswith("/static/"):

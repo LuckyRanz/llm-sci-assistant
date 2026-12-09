@@ -41,6 +41,21 @@
     lastExtractJson: "{}",
     nextSuggestTarget: "head",
     pendingFile: null,
+    // v3.5 additions
+    paperDetailMode: "card", // "card" | "sections"
+    sectionCat: "all",
+    sectionQuery: "",
+    qaMode: "agent", // "agent" | "rag"
+    agentTools: [],
+    enabledTools: new Set(),
+    chatSessionId: "",
+    chatMessages: [],
+    chatTurnCount: 0,
+    chatActiveEvidences: [],
+    chatArxivMap: {},
+    chatArtifactMap: {},
+    exportDoc: null, // { kind, deckType, title, filename, markdown, meta }
+    exportViewMode: "preview", // "preview" | "raw"
   };
 
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -116,11 +131,14 @@
     return `<span class="rel-badge" title="${esc(m.zh_full || m.zh)} (${esc(code)})" style="color:${m.color};background:${m.bg};border-color:${m.border}"><span class="rel-dot"></span>${esc(label)}</span>`;
   }
 
-  // Safe lightweight Markdown -> HTML renderer with clickable [1][2] citations
+  // Safe lightweight Markdown -> HTML renderer (headings, lists, pipe tables, code fences, hr, clickable [1][2])
   function renderSimpleMarkdown(md, clickableCites = true) {
     const lines = String(md || "").split(/\r?\n/);
     const out = [];
-    let inList = false;
+    let listTag = null;
+    let inCode = false;
+    let codeBuf = [];
+    let i = 0;
 
     const inlineFmt = (raw) => {
       let s = esc(raw);
@@ -134,16 +152,65 @@
     };
 
     const closeList = () => {
-      if (inList) {
-        out.push("</ul>");
-        inList = false;
+      if (listTag) {
+        out.push(`</${listTag}>`);
+        listTag = null;
       }
     };
 
-    for (const line of lines) {
+    const parsePipeRow = (row) =>
+      row
+        .replace(/^\|/, "")
+        .replace(/\|$/, "")
+        .split("|")
+        .map((c) => c.trim());
+
+    while (i < lines.length) {
+      const line = lines[i];
       const t = line.trim();
-      if (!t) {
+
+      if (t.startsWith("```")) {
         closeList();
+        if (inCode) {
+          out.push(`<pre class="code-box mono md-pre">${esc(codeBuf.join("\n"))}</pre>`);
+          codeBuf = [];
+          inCode = false;
+        } else {
+          inCode = true;
+          codeBuf = [];
+        }
+        i += 1;
+        continue;
+      }
+      if (inCode) {
+        codeBuf.push(line);
+        i += 1;
+        continue;
+      }
+      if (!t || (t.startsWith("<!--") && t.endsWith("-->"))) {
+        closeList();
+        i += 1;
+        continue;
+      }
+      if (t === "---" || t === "***") {
+        closeList();
+        out.push("<hr/>");
+        i += 1;
+        continue;
+      }
+      // Pipe table detection
+      if (t.startsWith("|") && i + 1 < lines.length && /^\|?[\s:\-|]+\|[\s:\-|]*$/.test(lines[i + 1].trim())) {
+        closeList();
+        const headers = parsePipeRow(t);
+        i += 2;
+        const bodyRows = [];
+        while (i < lines.length && lines[i].trim().startsWith("|")) {
+          bodyRows.push(parsePipeRow(lines[i].trim()));
+          i += 1;
+        }
+        const ths = headers.map((h) => `<th>${inlineFmt(h)}</th>`).join("");
+        const trs = bodyRows.map((r) => `<tr>${r.map((c) => `<td>${inlineFmt(c)}</td>`).join("")}</tr>`).join("");
+        out.push(`<div class="table-scroll"><table class="acad-table md-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
         continue;
       }
       if (t.startsWith("### ")) {
@@ -152,19 +219,34 @@
       } else if (t.startsWith("## ")) {
         closeList();
         out.push(`<h2>${inlineFmt(t.slice(3))}</h2>`);
+      } else if (t.startsWith("# ")) {
+        closeList();
+        out.push(`<h2 style="font-size:17px;">${inlineFmt(t.slice(2))}</h2>`);
       } else if (t.startsWith("> ")) {
         closeList();
         out.push(`<blockquote>${inlineFmt(t.slice(2))}</blockquote>`);
-      } else if (t.startsWith("- ") || t.startsWith("• ")) {
-        if (!inList) {
+      } else if (/^[-•*]\s+/.test(t)) {
+        if (listTag !== "ul") {
+          closeList();
           out.push("<ul>");
-          inList = true;
+          listTag = "ul";
         }
-        out.push(`<li>${inlineFmt(t.slice(2))}</li>`);
+        out.push(`<li>${inlineFmt(t.replace(/^[-•*]\s+/, ""))}</li>`);
+      } else if (/^\d+\.\s+/.test(t)) {
+        if (listTag !== "ol") {
+          closeList();
+          out.push("<ol>");
+          listTag = "ol";
+        }
+        out.push(`<li>${inlineFmt(t.replace(/^\d+\.\s+/, ""))}</li>`);
       } else {
         closeList();
         out.push(`<p>${inlineFmt(t)}</p>`);
       }
+      i += 1;
+    }
+    if (inCode && codeBuf.length) {
+      out.push(`<pre class="code-box mono md-pre">${esc(codeBuf.join("\n"))}</pre>`);
     }
     closeList();
     return out.join("");
@@ -290,6 +372,7 @@
     demo: { mode: "demo", url: "http://127.0.0.1:8000/v1/chat/completions", model: "Demo Replay", key: "EMPTY" },
     vllm: { mode: "vllm", url: "http://127.0.0.1:8000/v1/chat/completions", model: "/root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged", key: "EMPTY" },
     qwen: { mode: "api", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen-plus", key: "" },
+    modelscope: { mode: "api", url: "https://api-inference.modelscope.cn/v1/chat/completions", model: "Qwen/Qwen2.5-72B-Instruct", key: "" },
     deepseek: { mode: "api", url: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-chat", key: "" },
   };
 
@@ -538,53 +621,204 @@
       <div class="rc-title-en">${esc(p.title)}</div>
       <div class="rc-authors">作者：${esc(p.authors || "Unknown")}</div>
 
-      <div class="rc-tldr"><strong>一句话看懂：</strong>${esc(p.zh_summary || "")}</div>
-
-      <div class="rc-grid-2">
-        <div class="rc-box">
-          <div class="rc-box-label">要解决的核心痛点</div>
-          <p>${esc(p.problem || "")}</p>
+      <div class="rc-mode-bar">
+        <div class="mini-seg" id="rc-mode-seg">
+          <button class="mini-seg-btn ${state.paperDetailMode === "card" ? "active" : ""}" data-pmode="card" type="button">结构化速读卡</button>
+          <button class="mini-seg-btn ${state.paperDetailMode === "sections" ? "active" : ""}" data-pmode="sections" type="button">章节与原文定位</button>
         </div>
-        <div class="rc-box">
-          <div class="rc-box-label">核心方法与思路</div>
-          <p>${esc(p.method || "")}</p>
-        </div>
-        <div class="rc-box">
-          <div class="rc-box-label">数据集 / 实验场景</div>
-          <p>${esc(p.datasets || "")}</p>
-        </div>
-        <div class="rc-box">
-          <div class="rc-box-label">关键实测结果</div>
-          <p>${esc(p.metrics || "")}</p>
-        </div>
+        <button class="btn btn-sm btn-secondary" id="rc-ask-agent" type="button">带本篇去多轮对话追问 →</button>
       </div>
 
-      ${modulesHtml ? `<div class="rc-modules-row"><span class="mono-label">可复用核心模块：</span>${modulesHtml}</div>` : ""}
+      <div id="rc-card-pane" class="${state.paperDetailMode === "card" ? "" : "hidden"}">
+        <div class="rc-tldr"><strong>一句话看懂：</strong>${esc(p.zh_summary || "")}</div>
 
-      <div class="rc-grid-2">
-        <div class="rc-box good">
-          <div class="rc-box-label"><span>✓ 主要亮点 / 优势</span></div>
-          <ul>${strHtml}</ul>
+        <div class="rc-grid-2">
+          <div class="rc-box">
+            <div class="rc-box-label">要解决的核心痛点</div>
+            <p>${esc(p.problem || "")}</p>
+          </div>
+          <div class="rc-box">
+            <div class="rc-box-label">核心方法与思路</div>
+            <p>${esc(p.method || "")}</p>
+          </div>
+          <div class="rc-box">
+            <div class="rc-box-label">数据集 / 实验场景</div>
+            <p>${esc(p.datasets || "")}</p>
+          </div>
+          <div class="rc-box">
+            <div class="rc-box-label">关键实测结果</div>
+            <p>${esc(p.metrics || "")}</p>
+          </div>
         </div>
-        <div class="rc-box warn">
-          <div class="rc-box-label"><span>! 局限与不足</span><span style="font-size:10.5px;font-weight:500;">创新点突破口</span></div>
-          <ul>${limHtml}</ul>
+
+        ${modulesHtml ? `<div class="rc-modules-row"><span class="mono-label">可复用核心模块：</span>${modulesHtml}</div>` : ""}
+
+        <div class="rc-grid-2">
+          <div class="rc-box good">
+            <div class="rc-box-label"><span>✓ 主要亮点 / 优势</span></div>
+            <ul>${strHtml}</ul>
+          </div>
+          <div class="rc-box warn">
+            <div class="rc-box-label"><span>! 局限与不足</span><span style="font-size:10.5px;font-weight:500;">创新点突破口</span></div>
+            <ul>${limHtml}</ul>
+          </div>
         </div>
+
+        ${triplesHtml ? `<div style="margin-bottom:14px;"><div class="mono-label">提取出的核心概念关系（可在「关系图谱」中跨篇联动）</div><div class="rc-triples">${triplesHtml}</div></div>` : ""}
+
+        <details class="raw-json-details" style="margin-bottom:8px;">
+          <summary><span class="mono-label">展开原始英文摘要 (Abstract)</span></summary>
+          <p style="margin:6px 0 0;font-size:12.6px;line-height:1.7;color:#3f3f46;">${esc(p.abstract || "")}</p>
+        </details>
+
+        <details class="raw-json-details">
+          <summary><span class="mono-label">展开 BibTeX 引用代码</span></summary>
+          <pre class="code-box mono" style="margin-top:6px;font-size:11.5px;">${esc(p.bibtex || "")}</pre>
+        </details>
       </div>
 
-      ${triplesHtml ? `<div style="margin-bottom:14px;"><div class="mono-label">提取出的核心概念关系（可在「关系图谱」中跨篇联动）</div><div class="rc-triples">${triplesHtml}</div></div>` : ""}
-
-      <details class="raw-json-details" style="margin-bottom:8px;">
-        <summary><span class="mono-label">展开原始英文摘要 (Abstract)</span></summary>
-        <p style="margin:6px 0 0;font-size:12.6px;line-height:1.7;color:#3f3f46;">${esc(p.abstract || "")}</p>
-      </details>
-
-      <details class="raw-json-details">
-        <summary><span class="mono-label">展开 BibTeX 引用代码</span></summary>
-        <pre class="code-box mono" style="margin-top:6px;font-size:11.5px;">${esc(p.bibtex || "")}</pre>
-      </details>`;
+      <div id="rc-sections-pane" class="${state.paperDetailMode === "sections" ? "" : "hidden"}">
+        <div class="sec-toolbar">
+          <div class="search-row">
+            <input id="sec-search-input" type="text" style="flex:1;padding:7px 11px;" value="${esc(state.sectionQuery)}" placeholder="在本文各章节内搜索定位关键词（支持中英文自动扩展，如：量化、ablation、limitation）..." />
+            <button class="btn btn-sm btn-primary" id="btn-sec-search" type="button">定位关键词</button>
+            <button class="icon-btn" id="btn-sec-clear" type="button">重置</button>
+          </div>
+          <div class="sec-meta-line" id="sec-meta-line">正在加载章节索引...</div>
+          <div class="sec-cat-pills" id="sec-cat-pills"></div>
+        </div>
+        <div class="sec-list" id="sec-list"></div>
+      </div>`;
 
     $("#rc-copy-bib").addEventListener("click", () => copyText(p.bibtex || "", "已复制该篇 BibTeX"));
+    $("#rc-mode-seg").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pmode]");
+      if (!b) return;
+      state.paperDetailMode = b.dataset.pmode;
+      state.sectionCat = "all";
+      renderReadingCard();
+    });
+    $("#rc-ask-agent").addEventListener("click", () => {
+      const sel = getSelectedPapers();
+      const idx = sel.findIndex((x) => x.id === p.id);
+      const label = idx >= 0 ? `第 ${idx + 1} 篇` : `《${p.title_zh || p.title}》`;
+      jumpToAgentWithPrompt(`请结合原文，帮我拆解${label}的核心方法、关键实验结果以及主要局限性。`);
+    });
+    if (state.paperDetailMode === "sections") {
+      const doSearch = () => {
+        state.sectionQuery = ($("#sec-search-input")?.value || "").trim();
+        loadPaperSections(p);
+      };
+      $("#btn-sec-search").addEventListener("click", doSearch);
+      $("#sec-search-input").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+      $("#btn-sec-clear").addEventListener("click", () => {
+        state.sectionQuery = "";
+        state.sectionCat = "all";
+        const inp = $("#sec-search-input");
+        if (inp) inp.value = "";
+        loadPaperSections(p);
+      });
+      loadPaperSections(p);
+    }
+  }
+
+  function highlightTermsHtml(text, terms) {
+    let html = esc(text || "");
+    const cleanTerms = (terms || []).filter((t) => t && t.length >= 1).sort((a, b) => b.length - a.length);
+    if (!cleanTerms.length) return html;
+    const escapedRx = cleanTerms.map((t) => esc(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    try {
+      const rx = new RegExp(`(${escapedRx.join("|")})`, "gi");
+      html = html.replace(rx, `<mark class="sec-mark">$1</mark>`);
+    } catch (_) {
+      return html;
+    }
+    return html;
+  }
+
+  async function loadPaperSections(paper) {
+    const listEl = $("#sec-list");
+    const metaEl = $("#sec-meta-line");
+    const pillsEl = $("#sec-cat-pills");
+    if (!listEl) return;
+    listEl.innerHTML = `<div class="muted-text" style="padding:18px;text-align:center;">正在切分与定位章节...</div>`;
+    try {
+      const resp = await fetch("/api/papers/sections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paper_id: paper.id,
+          query: state.sectionQuery,
+          category: state.sectionCat,
+        }),
+      });
+      const data = await resp.json();
+      if (!data.ok) {
+        listEl.innerHTML = `<div class="muted-text" style="padding:18px;">${esc(data.error || "加载失败")}</div>`;
+        return;
+      }
+      const hitInfo = data.query
+        ? `命中 <strong>${data.total_hits}</strong> 处` + (data.zh_expanded?.length ? `（已扩展英文词：${esc(data.zh_expanded.join(", "))}）` : "")
+        : `共 ${data.sections.length} 个分节`;
+      metaEl.innerHTML = `<span>解析方式：<strong>${esc(data.parse_label)}</strong></span><span>${hitInfo}</span>`;
+
+      pillsEl.innerHTML = (data.categories || [])
+        .map(
+          (c) => `<button class="chip ${state.sectionCat === c.key ? "active" : ""}" data-scat="${esc(c.key)}" type="button">${esc(c.label)} <span class="chip-tag">${c.count}</span></button>`
+        )
+        .join("");
+      pillsEl.onclick = (e) => {
+        const b = e.target.closest("[data-scat]");
+        if (!b) return;
+        state.sectionCat = b.dataset.scat;
+        loadPaperSections(paper);
+      };
+
+      if (!data.sections.length) {
+        listEl.innerHTML = `<div class="muted-text" style="padding:20px;text-align:center;">该分类下暂无内容，请切换「全部章节」。</div>`;
+        return;
+      }
+      listEl.innerHTML = data.sections
+        .map(
+          (s) => `
+        <div class="sec-card ${s.hit_count > 0 ? "has-hit" : ""}">
+          <div class="sec-card-head">
+            <div class="sec-card-title">
+              <span class="mono muted-text">§${s.index}</span>
+              <span>${esc(s.title)}</span>
+              ${s.hit_count > 0 ? `<span class="sec-hit-badge">命中 ${s.hit_count} 处</span>` : ""}
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="mono muted-text" style="font-size:10.8px;">${s.char_count} 字</span>
+              <button class="icon-btn" data-ask-sec="${esc(s.title)}" type="button" style="font-size:11px;padding:2px 8px;">追问此章</button>
+            </div>
+          </div>
+          ${(s.paragraphs || [s.text]).map((para) => `<p class="sec-para">${highlightTermsHtml(para, data.highlight_terms)}</p>`).join("")}
+        </div>`
+        )
+        .join("");
+      listEl.onclick = (e) => {
+        const b = e.target.closest("[data-ask-sec]");
+        if (!b) return;
+        const sel = getSelectedPapers();
+        const idx = sel.findIndex((x) => x.id === paper.id);
+        const label = idx >= 0 ? `第 ${idx + 1} 篇` : `《${paper.title_zh || paper.title}》`;
+        jumpToAgentWithPrompt(`请帮我详细解释${label}中「${b.dataset.askSec}」这一部分的关键要点与可借鉴之处。`);
+      };
+    } catch (err) {
+      listEl.innerHTML = `<div class="muted-text" style="padding:18px;">章节加载异常：${esc(err.message)}</div>`;
+    }
+  }
+
+  function jumpToAgentWithPrompt(promptText) {
+    switchView("compare");
+    switchQaMode("agent");
+    const inp = $("#chat-input");
+    if (inp) {
+      inp.value = promptText;
+      inp.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    sendAgentChat(promptText);
   }
 
   // -------------------- Import Modal (PDF / arXiv / Paste) --------------------
@@ -1982,9 +2216,15 @@
     $$(".arxiv-quick").forEach((b) => (b.onclick = () => runArxivSearch(b.dataset.aq)));
     $("#btn-submit-paste").onclick = submitPaste;
 
-    // Compare & QA
+    // Compare & QA + Multi-Turn Agent
     $("#btn-export-cmp-md").onclick = exportCompareMarkdown;
     $("#btn-export-cmp-csv").onclick = exportCompareCsv;
+    $$("#qa-mode-switcher .seg-btn").forEach((b) => (b.onclick = () => switchQaMode(b.dataset.qamode)));
+    $("#btn-toggle-toolbox").onclick = () => $("#agent-toolbox").classList.toggle("hidden");
+    $("#btn-reset-chat").onclick = resetAgentChat;
+    $("#btn-send-chat").onclick = () => sendAgentChat();
+    $("#chat-input").onkeydown = (e) => { if (e.key === "Enter") sendAgentChat(); };
+    $("#chat-prompts").onclick = (e) => { const b = e.target.closest(".chip"); if (b) sendAgentChat(b.dataset.cq); };
     $("#btn-run-qa").onclick = () => runQA();
     $("#qa-input").onkeydown = (e) => { if (e.key === "Enter") runQA(); };
     $("#qa-prompts").onclick = (e) => { const b = e.target.closest(".chip"); if (b) runQA(b.dataset.q); };
@@ -1994,6 +2234,19 @@
     $("#btn-mine-ideas").onclick = runIdeaMining;
     $("#idea-focus-input").onkeydown = (e) => { if (e.key === "Enter") runIdeaMining(); };
     $("#btn-export-ideas").onclick = exportIdeasMarkdown;
+    $("#btn-open-proposal").onclick = () => openExportGenerator("proposal");
+    $("#btn-open-slides").onclick = () => openExportGenerator("slides", "group_meeting");
+
+    // Export Preview Modal
+    $("#close-export-btn").onclick = () => $("#export-modal").classList.add("hidden");
+    $("#export-modal").onclick = (e) => { if (e.target.id === "export-modal") $("#export-modal").classList.add("hidden"); };
+    $$("#exp-slides-seg .mini-seg-btn").forEach((b) => (b.onclick = () => openExportGenerator("slides", b.dataset.dtype)));
+    $$("#exp-view-seg .mini-seg-btn").forEach((b) => (b.onclick = () => {
+      state.exportViewMode = b.dataset.emode;
+      renderExportModalBody();
+    }));
+    $("#btn-exp-copy").onclick = () => state.exportDoc && copyText(state.exportDoc.markdown, "已复制 Markdown 全文");
+    $("#btn-exp-download").onclick = () => state.exportDoc && downloadBlob(state.exportDoc.markdown, state.exportDoc.filename, "text/markdown;charset=utf-8");
     $("#btn-gen-review").onclick = runRelatedWork;
     $("#btn-copy-review").onclick = () => state.reviewData && copyText(state.reviewData.draft_md, "已复制综述正文");
     $("#btn-export-review").onclick = () => state.reviewData && downloadBlob(state.reviewData.draft_md, "related-work.md", "text/markdown;charset=utf-8");
@@ -2048,13 +2301,441 @@
       if (e.key === "Escape") {
         $("#config-modal").classList.add("hidden");
         $("#import-modal").classList.add("hidden");
+        $("#export-modal").classList.add("hidden");
       }
     });
   }
 
+  // ==================== v3.5 MULTI-TURN TOOL-CALLING AGENT & EXPORT MODAL ====================
+  async function loadAgentTools() {
+    try {
+      const resp = await fetch("/api/agent/tools");
+      const data = await resp.json();
+      state.agentTools = data.tools || [];
+      state.enabledTools = new Set(state.agentTools.filter((t) => t.default_enabled !== false).map((t) => t.name));
+      renderToolbox();
+      renderChatThread();
+    } catch (_) {
+      renderChatThread();
+    }
+  }
+
+  function renderToolbox() {
+    const grid = $("#agent-toolbox-grid");
+    const cnt = $("#toolbox-count");
+    if (!grid) return;
+    if (cnt) cnt.textContent = `${state.enabledTools.size}/${state.agentTools.length}`;
+    grid.innerHTML = state.agentTools
+      .map((t) => {
+        const checked = state.enabledTools.has(t.name) ? "checked" : "";
+        const tag = t.requires_network ? `<span class="tool-tag">联网</span>` : t.category === "expert_model" ? `<span class="tool-tag">专家模型</span>` : "";
+        return `
+        <label class="tool-toggle-card">
+          <input type="checkbox" data-tool="${esc(t.name)}" ${checked} />
+          <div>
+            <div class="tool-toggle-name"><span>${esc(t.name_zh)}</span>${tag}</div>
+            <div class="tool-toggle-code">${esc(t.name)}</div>
+            <div class="tool-toggle-desc">${esc(t.plain_desc)}</div>
+          </div>
+        </label>`;
+      })
+      .join("");
+    grid.onchange = (e) => {
+      const cb = e.target.closest("input[data-tool]");
+      if (!cb) return;
+      if (cb.checked) state.enabledTools.add(cb.dataset.tool);
+      else state.enabledTools.delete(cb.dataset.tool);
+      if (cnt) cnt.textContent = `${state.enabledTools.size}/${state.agentTools.length}`;
+    };
+  }
+
+  function switchQaMode(mode) {
+    state.qaMode = mode === "rag" ? "rag" : "agent";
+    $$("#qa-mode-switcher .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.qamode === state.qaMode));
+    $("#qa-agent-pane").classList.toggle("hidden", state.qaMode !== "agent");
+    $("#qa-rag-pane").classList.toggle("hidden", state.qaMode !== "rag");
+  }
+
+  function renderChatEvidences(evidences) {
+    state.chatActiveEvidences = evidences || [];
+    $("#chat-ev-count").textContent = `${state.chatActiveEvidences.length} 条`;
+    const box = $("#chat-ev-list");
+    if (!state.chatActiveEvidences.length) {
+      box.innerHTML = `<div class="muted-text" style="font-size:12px;padding:14px 4px;line-height:1.6;">本轮未产生论文片段引用（如 arXiv 检索或单句关系抽取）；提问论文细节后这里会展示可溯源原话。</div>`;
+      return;
+    }
+    box.innerHTML = state.chatActiveEvidences
+      .map(
+        (ev, idx) => `
+      <div class="ev-card" id="chat-ev-${idx}" data-cite="${ev.cite}">
+        <div class="ev-head">
+          <span class="mono" style="color:#1e40af;font-weight:700;">[${ev.cite}]</span>
+          <span class="ev-sec">${esc(ev.section || "正文")}</span>
+        </div>
+        <div class="ev-title">${esc(ev.title || "")}</div>
+        <div class="ev-text">${esc(ev.text || "")}</div>
+      </div>`
+      )
+      .join("");
+  }
+
+  function highlightChatCite(citeNum) {
+    const cards = $$("#chat-ev-list .ev-card");
+    let firstMatch = null;
+    cards.forEach((c) => {
+      const hit = Number(c.dataset.cite) === Number(citeNum);
+      c.classList.toggle("flash", hit);
+      if (hit && !firstMatch) firstMatch = c;
+    });
+    if (firstMatch) {
+      firstMatch.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else {
+      showToast(`第 [${citeNum}] 篇论文已在上方对比矩阵中列出`);
+    }
+  }
+
+  function renderChatThread() {
+    const box = $("#chat-thread");
+    if (!box) return;
+    $("#chat-mem-pill").textContent = `会话记忆：${state.chatTurnCount} 轮`;
+    if (!state.chatMessages.length) {
+      box.innerHTML = `
+        <div class="chat-msg assistant">
+          <div class="chat-role-meta"><strong>SciGraph Agent</strong><span>· 已挂载 ${state.agentTools.length || 7} 个可调用工具</span></div>
+          <div class="chat-bubble">
+            你好！我会记住我们的多轮对话上下文，并按你的指令自动挑选并串联工具（可点击上方 <strong>「工具箱」</strong> 随时开关联网检索或专家模型）。<br/>
+            试试直接点下方快捷指令，或者连着问我：<em>“对比第 1 篇和第 2 篇” → “刚才那两篇怎么结合发论文？” → “帮我生成一份开题答辩 PPT 大纲”</em>。
+          </div>
+        </div>`;
+      return;
+    }
+
+    state.chatArxivMap = {};
+    state.chatArtifactMap = {};
+    box.innerHTML = state.chatMessages
+      .map((m, mi) => {
+        if (m.role === "user") {
+          return `
+          <div class="chat-msg user">
+            <div class="chat-role-meta"><span>你</span></div>
+            <div class="chat-bubble">${esc(m.content)}</div>
+          </div>`;
+        }
+        const steps = m.steps || [];
+        const traceHtml = steps.length
+          ? `<details class="trace-box" ${mi === state.chatMessages.length - 1 ? "open" : ""}>
+              <summary>
+                <span>思考与工具调用轨迹 · 共 ${steps.length} 步（${steps.map((s) => esc(s.tool_zh)).join(" → ")}）</span>
+                <span class="mono muted-text" style="font-size:10.5px;">${esc(m.ms)} ms ▾</span>
+              </summary>
+              <div class="trace-steps">
+                ${steps
+                  .map((s) => {
+                    const argStr = Object.keys(s.params || {}).length ? JSON.stringify(s.params) : "";
+                    return `
+                  <div class="trace-step ${s.ok ? "" : "fail"}">
+                    <div class="trace-step-head">
+                      <span>Step ${s.step} · ${esc(s.tool_zh)} <span class="mono muted-text" style="font-weight:500;">(${esc(s.tool)})</span></span>
+                      <span class="mono ${s.ok ? "gate-ok" : "gate-bad"}">${s.ok ? "✓" : "✕"} ${esc(s.ms)} ms</span>
+                    </div>
+                    <div class="trace-thought">思考：${esc(s.thought)}</div>
+                    ${argStr ? `<div class="trace-args">${esc(argStr.slice(0, 180))}${argStr.length > 180 ? "…" : ""}</div>` : ""}
+                    <div class="trace-obs">结果：${esc(s.summary)}</div>
+                  </div>`;
+                  })
+                  .join("")}
+              </div>
+            </details>`
+          : "";
+
+        const tripleHtml = m.extracted_triple
+          ? `<div class="chat-triple-pill">
+              <strong style="color:#1e40af;">${esc(m.extracted_triple.head)}</strong>
+              ${relBadgeHtml(m.extracted_triple.relation, "both")}
+              <strong style="color:#047857;">${esc(m.extracted_triple.tail)}</strong>
+              <span class="mono" style="margin-left:auto;font-size:11px;color:${m.extracted_triple.verified ? "#047857" : "#b91c1c"};">
+                ${m.extracted_triple.verified ? "✓ 三重校验通过" : "✕ 已拦截"}
+              </span>
+            </div>`
+          : "";
+
+        const artHtml = (m.artifacts || [])
+          .map((art, ai) => {
+            const key = `${mi}-${ai}`;
+            state.chatArtifactMap[key] = art;
+            return `
+            <div class="chat-artifact-bar">
+              <span><strong>${esc(art.label)}</strong> <span class="mono muted-text">(${esc(art.filename)})</span></span>
+              <div style="display:flex;gap:6px;">
+                <button class="icon-btn" data-art-prev="${key}" type="button">全屏预览</button>
+                <button class="icon-btn" data-art-copy="${key}" type="button">复制</button>
+                <button class="btn btn-sm btn-primary" data-art-dl="${key}" type="button">下载 .md</button>
+              </div>
+            </div>`;
+          })
+          .join("");
+
+        const arxivHtml = (m.arxiv_candidates || []).length
+          ? `<div class="chat-arxiv-list">
+              ${m.arxiv_candidates
+                .map((r, ri) => {
+                  const key = `${mi}-${ri}`;
+                  state.chatArxivMap[key] = r;
+                  const imported = state.papers.some((p) => p.arxiv_id && p.arxiv_id === r.arxiv_id);
+                  return `
+                  <div class="arxiv-card">
+                    <div class="arxiv-card-top">
+                      <div class="arxiv-title">${esc(r.title)}</div>
+                      <button class="btn btn-sm ${imported ? "btn-secondary" : "btn-primary"}" data-chat-imp="${key}" ${imported ? "disabled" : ""} type="button">${imported ? "✓ 已在库中" : "一键入库"}</button>
+                    </div>
+                    <div class="arxiv-meta mono">${esc(r.published)} · arXiv:${esc(r.arxiv_id)} · ${esc((r.authors || "").slice(0, 75))}</div>
+                    <div class="arxiv-abs">${esc(r.abstract)}</div>
+                  </div>`;
+                })
+                .join("")}
+            </div>`
+          : "";
+
+        return `
+        <div class="chat-msg assistant" data-mi="${mi}">
+          <div class="chat-role-meta">
+            <strong>SciGraph Agent</strong>
+            <span class="mono">· ${esc(m.engine_used || "")}</span>
+            ${(m.evidences || []).length ? `<button class="text-btn" data-show-ev="${mi}" type="button" style="font-size:10.8px;">查看本轮 ${m.evidences.length} 条证据</button>` : ""}
+          </div>
+          <div class="chat-bubble">
+            ${traceHtml}
+            <div class="md-body">${renderSimpleMarkdown(m.content, true)}</div>
+            ${tripleHtml}
+            ${artHtml}
+            ${arxivHtml}
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    box.scrollTop = box.scrollHeight;
+    box.onclick = async (e) => {
+      const citeBtn = e.target.closest(".cite-chip");
+      if (citeBtn) {
+        const msgEl = citeBtn.closest(".chat-msg[data-mi]");
+        if (msgEl) {
+          const msgObj = state.chatMessages[Number(msgEl.dataset.mi)];
+          if (msgObj?.evidences?.length) renderChatEvidences(msgObj.evidences);
+        }
+        highlightChatCite(citeBtn.dataset.cite);
+        return;
+      }
+      const showEv = e.target.closest("[data-show-ev]");
+      if (showEv) {
+        const msgObj = state.chatMessages[Number(showEv.dataset.showEv)];
+        if (msgObj) renderChatEvidences(msgObj.evidences || []);
+        return;
+      }
+      const pBtn = e.target.closest("[data-art-prev]");
+      if (pBtn) {
+        const art = state.chatArtifactMap[pBtn.dataset.artPrev];
+        if (art) openExportWithDoc({ kind: "artifact", title: art.label, filename: art.filename, markdown: art.markdown, meta: `共 ${art.markdown.length.toLocaleString()} 字符` });
+        return;
+      }
+      const cBtn = e.target.closest("[data-art-copy]");
+      if (cBtn) {
+        const art = state.chatArtifactMap[cBtn.dataset.artCopy];
+        if (art) copyText(art.markdown, "已复制文稿内容");
+        return;
+      }
+      const dBtn = e.target.closest("[data-art-dl]");
+      if (dBtn) {
+        const art = state.chatArtifactMap[dBtn.dataset.artDl];
+        if (art) downloadBlob(art.markdown, art.filename, "text/markdown;charset=utf-8");
+        return;
+      }
+      const impBtn = e.target.closest("[data-chat-imp]");
+      if (impBtn && !impBtn.disabled) {
+        const item = state.chatArxivMap[impBtn.dataset.chatImp];
+        if (!item) return;
+        impBtn.disabled = true;
+        impBtn.textContent = "解析入库中...";
+        try {
+          const resp = await fetch("/api/papers/add", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...item, source_type: "arxiv" }),
+          });
+          const res = await resp.json();
+          if (res.ok) {
+            impBtn.textContent = "✓ 已入库";
+            state.ideasKey = "";
+            state.reviewKey = "";
+            await loadPapers();
+            renderCompareMatrix();
+            await fetchStatus(false);
+            showToast(`已导入 arXiv:${item.arxiv_id}`);
+          } else {
+            impBtn.disabled = false;
+            impBtn.textContent = "重试";
+          }
+        } catch (_) {
+          impBtn.disabled = false;
+          impBtn.textContent = "重试";
+        }
+      }
+    };
+  }
+
+  async function sendAgentChat(presetText = null) {
+    const inp = $("#chat-input");
+    const msg = (presetText !== null ? presetText : inp.value).trim();
+    if (!msg) return;
+    inp.value = "";
+    const btn = $("#btn-send-chat");
+    btn.disabled = true;
+    btn.textContent = "思考中...";
+    state.chatMessages.push({ role: "user", content: msg });
+    renderChatThread();
+
+    try {
+      const resp = await fetch("/api/agent/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: msg,
+          session_id: state.chatSessionId || undefined,
+          paper_ids: getSelectedPapers().map((p) => p.id),
+          enabled_tools: Array.from(state.enabledTools),
+        }),
+      });
+      const res = await resp.json();
+      if (!res.ok) {
+        state.chatMessages.push({ role: "assistant", content: `执行失败：${res.error || "未知错误"}`, steps: [], engine_used: "提示", ms: 0 });
+        renderChatThread();
+        return;
+      }
+      state.chatSessionId = res.session_id || state.chatSessionId;
+      state.chatTurnCount = res.turn || state.chatTurnCount + 1;
+      state.chatMessages.push({
+        role: "assistant",
+        content: res.answer_md,
+        steps: res.steps || [],
+        evidences: res.evidences || [],
+        arxiv_candidates: res.arxiv_candidates || [],
+        artifacts: res.artifacts || [],
+        extracted_triple: res.extracted_triple || null,
+        engine_used: res.engine_used,
+        ms: res.ms,
+      });
+      renderChatThread();
+      renderChatEvidences(res.evidences || []);
+      const badge = $("#chat-cite-badge");
+      if (res.citation_check?.cited?.length) {
+        badge.classList.remove("hidden", "ok", "bad", "neutral");
+        badge.classList.add(res.citation_check.ok ? "ok" : "bad");
+        badge.textContent = res.citation_check.ok
+          ? `✓ 引用核验通过 (${res.citation_check.valid.length} 篇)`
+          : `✕ 发现越界引用 [${res.citation_check.invalid.join(",")}]`;
+      } else {
+        badge.classList.add("hidden");
+      }
+    } catch (err) {
+      state.chatMessages.push({ role: "assistant", content: `请求异常：${err.message}`, steps: [], engine_used: "错误", ms: 0 });
+      renderChatThread();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "发送指令";
+    }
+  }
+
+  async function resetAgentChat() {
+    if (state.chatSessionId) {
+      await fetch("/api/agent/sessions/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: state.chatSessionId }),
+      }).catch(() => {});
+    }
+    state.chatSessionId = "";
+    state.chatMessages = [];
+    state.chatTurnCount = 0;
+    $("#chat-cite-badge").classList.add("hidden");
+    renderChatThread();
+    renderChatEvidences([]);
+    showToast("已清空对话与会话记忆");
+  }
+
+  function openExportWithDoc(doc) {
+    state.exportDoc = doc;
+    state.exportViewMode = "preview";
+    $("#exp-modal-title").textContent = doc.title || "导出文稿预览";
+    $("#exp-slides-seg").classList.toggle("hidden", doc.kind !== "slides");
+    if (doc.kind === "slides") {
+      $$("#exp-slides-seg .mini-seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.dtype === doc.deckType));
+    }
+    $("#exp-meta-info").textContent = doc.meta || "";
+    renderExportModalBody();
+    $("#export-modal").classList.remove("hidden");
+  }
+
+  function renderExportModalBody() {
+    $$("#exp-view-seg .mini-seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.emode === state.exportViewMode));
+    const prev = $("#exp-preview-body");
+    const raw = $("#exp-raw-code");
+    const md = state.exportDoc?.markdown || "";
+    if (state.exportViewMode === "raw") {
+      prev.classList.add("hidden");
+      raw.classList.remove("hidden");
+      raw.textContent = md;
+    } else {
+      raw.classList.add("hidden");
+      prev.classList.remove("hidden");
+      prev.innerHTML = renderSimpleMarkdown(md, false);
+    }
+  }
+
+  async function openExportGenerator(kind, deckType = "group_meeting") {
+    const isSlides = kind === "slides";
+    openExportWithDoc({
+      kind,
+      deckType,
+      title: isSlides ? "正在生成汇报 PPT 大纲..." : "正在生成完整开题报告初稿...",
+      filename: isSlides ? "scigraph-slides.md" : "scigraph-research-proposal.md",
+      markdown: "正在整合当前勾选论文的演进脉络、横向对比表、研究空白与消融方案，请稍候...",
+      meta: "生成中...",
+    });
+    try {
+      const endpoint = isSlides ? "/api/export/slides" : "/api/export/proposal";
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paper_ids: getSelectedPapers().map((p) => p.id),
+          deck_type: deckType,
+          user_focus: ($("#idea-focus-input")?.value || "").trim(),
+        }),
+      });
+      const res = await resp.json();
+      if (!res.ok) {
+        openExportWithDoc({ kind, deckType, title: "生成失败", filename: "error.md", markdown: res.error || "未知错误", meta: "" });
+        return;
+      }
+      const meta = isSlides
+        ? `${res.slide_count} 页幻灯片 · ${res.paper_count} 篇文献 · ${res.engine_used} · ${res.ms} ms`
+        : `约 ${res.char_count.toLocaleString()} 字符 · ${res.paper_count} 篇文献 · ${res.engine_used} · ${res.ms} ms`;
+      openExportWithDoc({
+        kind,
+        deckType: res.deck_type || deckType,
+        title: res.title,
+        filename: res.filename,
+        markdown: res.markdown,
+        meta,
+      });
+    } catch (err) {
+      openExportWithDoc({ kind, deckType, title: "请求异常", filename: "error.md", markdown: String(err.message), meta: "" });
+    }
+  }
+
   async function init() {
     bindEvents();
-    const [benchResp] = await Promise.all([fetch("/api/benchmarks"), fetchStatus(false), loadPapers()]);
+    const [benchResp] = await Promise.all([fetch("/api/benchmarks"), fetchStatus(false), loadPapers(), loadAgentTools()]);
     state.bench = await benchResp.json();
     state.relMap = Object.fromEntries(state.bench.relations.map((r) => [r.code, r]));
     renderTechStatic();
