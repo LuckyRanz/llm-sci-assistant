@@ -14,6 +14,7 @@
     packs: [],
     papers: [],
     activePackId: "llm_agent",
+    homeCategory: "ALL",
     activePaperId: null,
     activeView: "home",
     leftOpen: window.innerWidth >= 1180,
@@ -871,9 +872,11 @@
     if (res.ok) {
       state.papers = res.papers || [];
       state.activePackId = pid;
+      state.homeCategory = "ALL";
       state.activePaperId = state.papers[0]?.id || null;
       state.ideasKey = "";
       state.reviewKey = "";
+      closePackMenu();
       renderPackChips();
       renderHomePapers();
       renderLibraryList();
@@ -883,32 +886,53 @@
       if (state.activeView === "graph") onEnterGraph();
       $("#qa-result-grid")?.classList.add("hidden");
       fetchStatus(false);
-      showToast(`已载入主题论文包（共 ${res.count} 篇）`);
+      showToast(`已载入示例库（共 ${res.count} 篇）`);
     }
+  }
+
+  function closePackMenu() {
+    $("#pack-menu-pop")?.classList.add("hidden");
+    $("#pack-menu-btn")?.setAttribute("aria-expanded", "false");
+  }
+
+  function splitPackShortLabel(shortStr) {
+    const raw = String(shortStr || "").trim();
+    const m = raw.match(/^(.*?)\s*[（(]([^）)]+)[）)]$/);
+    if (m) return { name: m[1].trim(), count: m[2].trim() };
+    return { name: raw, count: "" };
   }
 
   function renderPackChips() {
     const wrap = $("#pack-chips");
     if (wrap) {
       wrap.innerHTML = state.packs
-        .map(
-          (pk) => `
-        <button class="chip ${state.activePackId === pk.id ? "active" : ""}" data-pack="${esc(pk.id)}" title="${esc(pk.desc)}" type="button">
-          <span>${esc(pk.short)}</span>
-        </button>`
-        )
+        .map((pk) => {
+          const active = state.activePackId === pk.id;
+          const parts = splitPackShortLabel(pk.short);
+          const checkSvg = active
+            ? `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
+            : "";
+          return `
+        <button class="pack-menu-item ${active ? "active" : ""}" data-pack="${esc(pk.id)}" title="${esc(pk.desc || "")}" role="menuitemradio" aria-checked="${active}" type="button">
+          <span>${esc(parts.name)}</span>
+          <span class="pmi-right">${parts.count ? `<span>${esc(parts.count)}</span>` : ""}${checkSvg}</span>
+        </button>`;
+        })
         .join("");
       wrap.onclick = (e) => {
-        const btn = e.target.closest(".chip");
-        if (btn) applyStarterPack(btn.dataset.pack);
+        const btn = e.target.closest(".pack-menu-item");
+        if (!btn) return;
+        const pid = btn.dataset.pack;
+        closePackMenu();
+        if (pid) applyStarterPack(pid);
       };
     }
     const sel = $("#pack-select");
     if (sel) {
       const opts = state.packs
-        .map((pk) => `<option value="${esc(pk.id)}">主题包：${esc(pk.short)}</option>`)
+        .map((pk) => `<option value="${esc(pk.id)}">示例库：${esc(pk.short)}</option>`)
         .join("");
-      sel.innerHTML = (state.activePackId ? "" : `<option value="">自定义文献集合</option>`) + opts;
+      sel.innerHTML = (state.activePackId ? "" : `<option value="">当前文献集合</option>`) + opts;
       sel.value = state.activePackId || "";
       sel.onchange = () => { if (sel.value) applyStarterPack(sel.value); };
     }
@@ -921,15 +945,151 @@
     return v.includes(y) ? v : `${v} ${y}`;
   }
 
+  function classifyPaperDomain(p) {
+    const blob = [
+      p.title,
+      p.title_zh,
+      p.venue,
+      (p.tags || []).join(" "),
+      (p.modules || []).join(" "),
+      (p.abstract || "").slice(0, 420),
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+
+    const rules = [
+      ["微调与推理", /\b(lora|qlora|peft|fine-?tun|quantiz|fp8|int4|int8|nf4|vllm|pagedattention|kv\s?cache|distill|prun|serving|inference\s+accel)\b|微调|量化|蒸馏|剪枝|推理加速|分页注意力/],
+      ["智能体与图谱", /\b(agent|multi-?agent|rag|retrieval[- ]augmented|knowledge\s+graph|scierc|relation\s+extract|coreference|paperqa|tool[- ]call|hallucinat)\b|智能体|知识图谱|信息抽取|关系抽取|检索增强|矛盾检测/],
+      ["高光谱与压缩", /\b(hyperspectral|multispectral|ccsds|jpeg2000|compressed\s+sensing|ctcsn|wavelet|image\s+compression|bitrate|codec)\b|高光谱|图像压缩|压缩感知|小波/],
+      ["时序与预测", /\b(time\s+series|forecasting|wind\s+speed|patchtst|itransformer|xlstm|lstm|tvf-?emd|anomaly\s+detection|spatio-?temporal)\b|时序|时间序列|风速|模态分解|预测/],
+      ["计算机视觉", /cs\.cv|\b(visual|vision|segmentation|object\s+detect|tracking|diffusion|generative\s+adversarial|\bgan\b|super-?resolution|nerf|gaussian\s+splat|image\s+restor|color\s+image)\b|视觉|分割|目标检测|跟踪|扩散模型/],
+      ["大模型与 NLP", /cs\.cl|\b(llm|large\s+language\s+model|language\s+model|transformer|bert|gpt|qwen|nlp|translation|summariz|rlhf|dpo|alignment)\b|大语言模型|大模型|自然语言|对齐/],
+      ["机器学习", /cs\.lg|stat\.ml|\b(reinforcement\s+learning|optimization|graph\s+neural|\bgnn\b|federated|bayesian|meta-?learning|contrastive|self-?supervised)\b|强化学习|图神经网络|自监督|联邦学习/],
+      ["交叉学科", /cs\.oh|cs\.ro|physics|q-bio|q-fin|\b(medical|clinical|protein|molecule|chemistry|climate|quantum|robot)\b|医学|生物|材料|量子|机器人/],
+    ];
+    for (const [label, re] of rules) {
+      if (re.test(blob)) return label;
+    }
+    return "其他";
+  }
+
+  function refineSingleDomain(domain, papers) {
+    const subRuleMap = {
+      "时序与预测": [
+        ["Transformer", /\b(transformer|patchtst|itransformer|attention)\b|注意力|分块|倒置/],
+        ["循环与状态空间", /\b(xlstm|lstm|gru|rnn|mamba|ssm)\b|循环|记忆网络/],
+        ["分解混合建模", /\b(emd|vmd|tvf-?emd|wavelet|decompos|hybrid|wind)\b|分解|分频|异构/],
+      ],
+      "高光谱与压缩": [
+        ["深度压缩重建", /\b(deep|network|net|neural|attention|wavelet|ctcsn|mwc-?net|autoencoder|transformer)\b|深度|网络|注意力|小波/],
+        ["经典与星载标准", /\b(pca|jpeg2000|ccsds|lossless|near-?lossless|standard|transform\s+coding)\b|经典|星载|标准|无损/],
+      ],
+    };
+    const subRules = subRuleMap[domain];
+    if (!subRules) return null;
+    const mapped = new Map();
+    const seen = new Set();
+    for (const p of papers) {
+      const blob = `${p.title || ""} ${p.title_zh || ""} ${(p.tags || []).join(" ")}`.toLowerCase();
+      let chosen = "其他";
+      for (const [label, re] of subRules) {
+        if (re.test(blob)) {
+          chosen = label;
+          break;
+        }
+      }
+      mapped.set(p.id, chosen);
+      seen.add(chosen);
+    }
+    return seen.size >= 2 ? mapped : null;
+  }
+
+  function buildHomeCategories(papers) {
+    const paperCat = new Map();
+    const counts = new Map();
+    for (const p of papers) {
+      const cat = classifyPaperDomain(p);
+      paperCat.set(p.id, cat);
+      counts.set(cat, (counts.get(cat) || 0) + 1);
+    }
+
+    // Sub-divide when all papers share one homogeneous domain so filters remain helpful
+    if (counts.size === 1 && papers.length >= 2) {
+      const onlyDomain = Array.from(counts.keys())[0];
+      const refined = refineSingleDomain(onlyDomain, papers);
+      if (refined) {
+        paperCat.clear();
+        counts.clear();
+        for (const [pid, cat] of refined.entries()) {
+          paperCat.set(pid, cat);
+          counts.set(cat, (counts.get(cat) || 0) + 1);
+        }
+      }
+    }
+
+    let sorted = Array.from(counts.entries()).sort((a, b) => {
+      if (a[0] === "其他") return 1;
+      if (b[0] === "其他") return -1;
+      return b[1] - a[1];
+    });
+
+    // Keep the underline tab row concise (at most 5 specific categories + 其他)
+    if (sorted.length > 6) {
+      const keep = new Set(sorted.filter(([k]) => k !== "其他").slice(0, 5).map(([k]) => k));
+      let otherCount = 0;
+      for (const [pid, cat] of paperCat.entries()) {
+        if (!keep.has(cat)) {
+          paperCat.set(pid, "其他");
+          otherCount += 1;
+        }
+      }
+      sorted = sorted.filter(([k]) => keep.has(k));
+      if (otherCount > 0) sorted.push(["其他", otherCount]);
+    }
+
+    const tabs = [{ key: "ALL", label: "全部", count: papers.length }];
+    for (const [label, count] of sorted) {
+      tabs.push({ key: label, label, count });
+    }
+    return { tabs, paperCat };
+  }
+
   function renderHomePapers() {
     const grid = $("#home-paper-grid");
+    const tabsEl = $("#home-cat-tabs");
     const sub = $("#home-context-sub");
     if (sub) {
       sub.textContent = "支持上传 PDF、联网检索 arXiv 与导出综述及 PPT 大纲";
     }
     if (!grid) return;
+
+    const { tabs, paperCat } = buildHomeCategories(state.papers);
+    if (state.homeCategory !== "ALL" && !tabs.some((t) => t.key === state.homeCategory)) {
+      state.homeCategory = "ALL";
+    }
+
+    if (tabsEl) {
+      tabsEl.innerHTML = tabs
+        .map((t) => {
+          const active = state.homeCategory === t.key;
+          return `<button class="home-cat-tab ${active ? "active" : ""}" data-hcat="${esc(t.key)}" role="tab" aria-selected="${active}" type="button"><span>${esc(t.label)}</span><span class="hct-cnt">${t.count}</span></button>`;
+        })
+        .join("");
+      tabsEl.onclick = (e) => {
+        const btn = e.target.closest(".home-cat-tab");
+        if (!btn) return;
+        const nextCat = btn.dataset.hcat || "ALL";
+        if (nextCat === state.homeCategory) return;
+        state.homeCategory = nextCat;
+        renderHomePapers();
+      };
+    }
+
     const cardsHtml = state.papers
-      .map((p, i) => {
+      .map((p, i) => ({ p, i }))
+      .filter(({ p }) => state.homeCategory === "ALL" || paperCat.get(p.id) === state.homeCategory)
+      .map(({ p, i }) => {
         const selected = p.selected !== false;
         const snippet = (p.zh_summary || p.problem || p.abstract || "").replace(/\s+/g, " ").trim();
         return `
@@ -2733,6 +2893,19 @@
     $("#home-btn-upload").onclick = () => openImportModal("upload");
     $("#home-btn-arxiv").onclick = () => openImportModal("arxiv");
     $("#home-btn-paste").onclick = () => openImportModal("paste");
+    const packMenuBtn = $("#pack-menu-btn");
+    const packMenuPop = $("#pack-menu-pop");
+    if (packMenuBtn && packMenuPop) {
+      packMenuBtn.onclick = (e) => {
+        e.stopPropagation();
+        const willOpen = packMenuPop.classList.contains("hidden");
+        packMenuPop.classList.toggle("hidden", !willOpen);
+        packMenuBtn.setAttribute("aria-expanded", String(willOpen));
+      };
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest("#pack-menu-wrap")) closePackMenu();
+      });
+    }
     $("#home-btn-tools").onclick = () => {
       state.rightUserOverride = true;
       switchView("library");
@@ -2875,6 +3048,7 @@
         $("#config-modal").classList.add("hidden");
         $("#import-modal").classList.add("hidden");
         $("#export-modal").classList.add("hidden");
+        closePackMenu();
       }
     });
   }

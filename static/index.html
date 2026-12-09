@@ -123,8 +123,21 @@
 
           <div class="home-papers-wrap">
             <div class="home-papers-head">
-              <span class="home-papers-label">当前文献</span>
-              <div class="pack-chips" id="pack-chips"></div>
+              <div class="home-papers-left">
+                <span class="home-papers-label">当前文献</span>
+                <span class="home-head-sep" aria-hidden="true"></span>
+                <div class="home-cat-tabs" id="home-cat-tabs" role="tablist" aria-label="按研究方向筛选当前文献"></div>
+              </div>
+              <div class="pack-menu-wrap" id="pack-menu-wrap">
+                <button class="pack-menu-btn" id="pack-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="载入其他预置示例论文包">
+                  <span>示例库</span>
+                  <svg class="pack-menu-chev" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="pack-menu-pop hidden" id="pack-menu-pop" role="menu" aria-label="切换预置示例论文包">
+                  <div id="pack-chips"></div>
+                  <div class="pack-menu-note">切换示例将替换当前文献库</div>
+                </div>
+              </div>
             </div>
             <div class="home-paper-grid" id="home-paper-grid"></div>
           </div>
