@@ -725,9 +725,29 @@
     state.status = data;
     const eng = data.engine;
     const pill = $("#open-config-btn");
-    pill.classList.remove("tone-green", "tone-blue", "tone-amber");
-    pill.classList.add(`tone-${eng.tone}`);
-    $("#header-status-text").textContent = eng.label;
+    const apiIcon = $("#header-api-icon");
+    const statusDot = $("#header-status-dot");
+    const statusText = $("#header-status-text");
+    pill.classList.remove("tone-green", "tone-blue", "tone-amber", "tone-neutral");
+    if (eng.tone === "green") {
+      pill.classList.add("tone-green");
+      apiIcon?.classList.add("hidden");
+      statusDot?.classList.remove("hidden");
+      statusText.textContent = "本地模型";
+      pill.title = eng.model_name ? `已连接本地模型：${eng.model_name}` : "已连接本地显卡模型";
+    } else if (eng.tone === "blue") {
+      pill.classList.add("tone-blue");
+      apiIcon?.classList.add("hidden");
+      statusDot?.classList.remove("hidden");
+      statusText.textContent = "API 已连接";
+      pill.title = eng.model_name ? `已接入在线 API：${eng.model_name}` : "已接入在线大模型 API";
+    } else {
+      pill.classList.add("tone-neutral");
+      apiIcon?.classList.remove("hidden");
+      statusDot?.classList.add("hidden");
+      statusText.textContent = "模型 API";
+      pill.title = "配置在线大模型 API 或本地推理接口";
+    }
 
     const sel = $("#corpus-select");
     if (sel) {

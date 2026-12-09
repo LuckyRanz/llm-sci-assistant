@@ -4299,9 +4299,33 @@ html, body {
 .engine-pill {
   height: 30px;
   padding: 0 11px;
-  font-size: 12px;
-  border-radius: 999px;
-  max-width: 210px;
+  font-size: 12.2px;
+  font-weight: 500;
+  border-radius: 7px;
+  max-width: 180px;
+  gap: 6px;
+}
+
+.engine-pill.tone-neutral {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink-secondary);
+}
+
+.engine-pill.tone-neutral:hover {
+  filter: none;
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.engine-api-icon {
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+
+.engine-pill.tone-neutral:hover .engine-api-icon {
+  color: var(--ink);
 }
 
 .engine-pill span:last-child {
@@ -4758,14 +4782,20 @@ html, body {
 }
 
 .home-composer:focus-within {
-  border-color: var(--primary);
-  box-shadow: 0 10px 28px rgba(29, 78, 216, 0.09);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
 }
 
-.home-composer textarea {
+.home-composer textarea,
+.home-composer textarea:hover,
+.home-composer textarea:focus,
+.home-composer textarea:focus-visible {
   width: 100%;
   border: none;
   outline: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
   resize: none;
   background: transparent;
   font-size: 15px;
@@ -5326,13 +5356,19 @@ html, body {
 }
 
 .dock-composer:focus-within {
-  border-color: var(--primary);
+  border-color: var(--border-strong);
 }
 
-.dock-composer textarea {
+.dock-composer textarea,
+.dock-composer textarea:hover,
+.dock-composer textarea:focus,
+.dock-composer textarea:focus-visible {
   width: 100%;
   border: none;
   outline: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
   resize: none;
   background: transparent;
   font-size: 13px;
