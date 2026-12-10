@@ -1242,7 +1242,7 @@
 
     const box = $("#lib-list");
     if (!filtered.length) {
-      box.innerHTML = `<div class="muted-text" style="padding:24px;text-align:center;">暂无匹配论文，可点击上方导入 PDF / 搜索 arXiv。</div>`;
+      box.innerHTML = `<div class="muted-text" style="padding:24px;text-align:center;">暂无匹配论文，可点上方 + 号或回首页导入。</div>`;
       return;
     }
 
@@ -1256,7 +1256,7 @@
           <input type="checkbox" ${checked} data-chk="${esc(p.id)}" title="勾选后参与对比、问答、综述与创新点挖掘" />
           <div class="paper-item-body">
             <div class="paper-item-meta">
-              <span class="mono">${esc(p.year || "")} · ${esc(p.venue || "")}</span>
+              <span class="mono">${esc(formatVenueYear(p.venue, p.year))}</span>
               <button class="paper-del-btn" data-del="${esc(p.id)}" type="button" title="从论文库移除">✕</button>
             </div>
             <div class="paper-item-title">${esc(p.title_zh || p.title)}</div>
@@ -1933,8 +1933,6 @@
 
   function onEnterStudio() {
     const key = selectionKey();
-    const cnt = getSelectedPapers().length;
-    $("#idea-sel-note").textContent = `当前基于已选 ${cnt} 篇文献`;
     if (state.studioMode === "ideas" && state.ideasKey !== key) {
       runIdeaMining();
     } else if (state.studioMode === "review" && state.reviewKey !== key) {
@@ -2111,17 +2109,18 @@
 
   // ==================== VIEW 4: KNOWLEDGE GRAPH & LANGGRAPH EXPERT TOOL ====================
   function switchGraphMode(mode) {
-    state.graphMode = mode;
-    $$("#graph-mode-switcher .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.gmode === mode));
-    $("#scierc-controls").classList.toggle("hidden", mode !== "scierc");
-    $("#kg-workspace-pane").classList.toggle("hidden", mode === "single");
-    $("#single-extract-pane").classList.toggle("hidden", mode !== "single");
+    const safeMode = mode === "single" ? "single" : "library";
+    state.graphMode = safeMode;
+    $$("#graph-mode-switcher .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.gmode === safeMode));
+    $("#scierc-controls")?.classList.add("hidden");
+    $("#kg-workspace-pane").classList.toggle("hidden", safeMode === "single");
+    $("#single-extract-pane").classList.toggle("hidden", safeMode !== "single");
     onEnterGraph();
   }
 
   async function onEnterGraph() {
-    if (state.graphMode === "library") {
-      $("#kg-panel-title").textContent = "当前论文库跨篇概念关系图谱";
+    if (state.graphMode !== "single") {
+      $("#kg-panel-title").textContent = "论文概念关系图谱";
       const resp = await fetch("/api/papers/graph", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2135,15 +2134,7 @@
       state.selectedPathEdgeIds = null;
       renderKgInspector(data);
       buildAndRenderGraph();
-    } else if (state.graphMode === "scierc") {
-      $("#kg-panel-title").textContent = "ACL SciERC 专家模型抽取图谱（LangGraph 驱动）";
-      if (!state.sciercInited) {
-        state.sciercInited = true;
-        runSciErcAgent();
-      } else if (state.kgPayload?.source_mode !== "scierc") {
-        runSciErcAgent();
-      }
-    } else if (state.graphMode === "single" && !state.singleInited) {
+    } else if (!state.singleInited) {
       state.singleInited = true;
       renderSuggestChips();
       updateLivePreview();
@@ -2281,15 +2272,23 @@
 
     $("#traj-timeline").innerHTML = traj.length
       ? traj.map((s) => `<li class="traj-item ${esc(s.status)}"><div class="traj-top"><span>${esc(s.title)}</span><span class="mono muted-text">${esc(s.ms)} ms</span></div><div class="traj-detail">${esc(s.detail)}</div></li>`).join("")
-      : `<li class="traj-item ok"><div class="traj-top"><span>论文库结构化图谱聚合</span><span class="mono muted-text">已核对</span></div><div class="traj-detail">切换到上方「SciERC 自检 Agent 演示」可实时运行 4 步 LangGraph 状态机与幻觉重试。</div></li>`;
+      : `<li class="traj-item ok"><div class="traj-top"><span>论文图谱自动校验</span><span class="mono muted-text">已完成</span></div><div class="traj-detail">已汇总当前已选论文的概念关系与出处核对记录。</div></li>`;
 
     $("#audit-list").innerHTML = docs
       .map((d) => {
         const checks = d.audit?.checks || {};
         const keys = ["json_schema", "relation_enum", "entity_grounding"].filter((k) => checks[k]);
         if (!keys.length) return "";
-        return `<div class="audit-doc-card"><div class="audit-doc-head"><span class="mono">[${d.index + 1}] ${esc(d.doc_id)}</span><span class="${d.audit.passed ? "gate-ok" : "gate-bad"}">${d.audit.passed ? "✓ 合格" : "✕ 拦截"}</span></div>${keys
-          .map((k) => `<div class="gate-line"><span class="${checks[k].ok ? "gate-ok" : "gate-bad"}">${checks[k].ok ? "✓" : "✕"}</span><span><strong>${esc(checks[k].label)}：</strong>${esc(checks[k].detail)}</span></div>`)
+        const isReview = d.audit?.status === "review";
+        const badgeCls = isReview ? "gate-warn" : d.audit.passed ? "gate-ok" : "gate-bad";
+        const badgeText = isReview ? "! 待复核" : d.audit.passed ? "✓ 通过" : "✕ 拦截";
+        return `<div class="audit-doc-card"><div class="audit-doc-head"><span class="mono">[${d.index + 1}] ${esc(d.doc_id)}</span><span class="${badgeCls}">${badgeText}</span></div>${keys
+          .map((k) => {
+            const c = checks[k];
+            const cls = c.warn ? "gate-warn" : c.ok ? "gate-ok" : "gate-bad";
+            const mark = c.warn ? "!" : c.ok ? "✓" : "✕";
+            return `<div class="gate-line"><span class="${cls}">${mark}</span><span><strong>${esc(c.label)}：</strong>${esc(c.detail)}</span></div>`;
+          })
           .join("")}</div>`;
       })
       .join("");
@@ -3028,9 +3027,10 @@
     }
 
     // Library
-    $("#btn-open-upload").onclick = () => openImportModal("upload");
-    $("#btn-open-arxiv").onclick = () => openImportModal("arxiv");
-    $("#btn-open-paste").onclick = () => openImportModal("paste");
+    const openImpBtn = $("#btn-open-import");
+    if (openImpBtn) openImpBtn.onclick = () => openImportModal("upload");
+    const openPasteBtn = $("#btn-open-paste");
+    if (openPasteBtn) openPasteBtn.onclick = () => openImportModal("paste");
     $("#lib-filter-input").oninput = renderLibraryList;
     $("#btn-sel-all").onclick = async () => { state.papers.forEach((p) => (p.selected = true)); await fetch("/api/papers/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, selected: true }) }); state.ideasKey = ""; state.reviewKey = ""; renderHomePapers(); renderLibraryList(); if (state.activeView === "compare") renderCompareMatrix(); };
     $("#btn-sel-none").onclick = async () => { state.papers.forEach((p) => (p.selected = false)); await fetch("/api/papers/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, selected: false }) }); state.ideasKey = ""; state.reviewKey = ""; renderHomePapers(); renderLibraryList(); if (state.activeView === "compare") renderCompareMatrix(); };
@@ -3052,8 +3052,25 @@
     $("#btn-submit-paste").onclick = submitPaste;
 
     // Compare & QA + Multi-Turn Agent
-    $("#btn-export-cmp-md").onclick = exportCompareMarkdown;
-    $("#btn-export-cmp-csv").onclick = exportCompareCsv;
+    const cmpExpBtn = $("#cmp-export-btn");
+    const cmpExpPop = $("#cmp-export-pop");
+    const closeCmpExportMenu = () => {
+      cmpExpPop?.classList.add("hidden");
+      cmpExpBtn?.setAttribute("aria-expanded", "false");
+    };
+    if (cmpExpBtn && cmpExpPop) {
+      cmpExpBtn.onclick = (e) => {
+        e.stopPropagation();
+        const willOpen = cmpExpPop.classList.contains("hidden");
+        cmpExpPop.classList.toggle("hidden", !willOpen);
+        cmpExpBtn.setAttribute("aria-expanded", String(willOpen));
+      };
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest("#cmp-export-wrap")) closeCmpExportMenu();
+      });
+    }
+    $("#btn-export-cmp-md").onclick = () => { closeCmpExportMenu(); exportCompareMarkdown(); };
+    $("#btn-export-cmp-csv").onclick = () => { closeCmpExportMenu(); exportCompareCsv(); };
     $$("#qa-mode-switcher .seg-btn").forEach((b) => (b.onclick = () => switchQaMode(b.dataset.qamode)));
     $("#btn-toggle-toolbox").onclick = () => $("#agent-toolbox").classList.toggle("hidden");
     $("#btn-reset-chat").onclick = resetAgentChat;
@@ -3089,7 +3106,6 @@
     $$("#studio-switcher .seg-btn").forEach((b) => (b.onclick = () => switchStudioMode(b.dataset.studio)));
     $("#btn-mine-ideas").onclick = runIdeaMining;
     $("#idea-focus-input").onkeydown = (e) => { if (e.key === "Enter") runIdeaMining(); };
-    $("#btn-export-ideas").onclick = exportIdeasMarkdown;
     $("#btn-open-proposal").onclick = () => openExportGenerator("proposal");
     $("#btn-open-slides").onclick = () => openExportGenerator("slides", "group_meeting");
 
@@ -3178,6 +3194,8 @@
         $("#import-modal").classList.add("hidden");
         $("#export-modal").classList.add("hidden");
         closePackMenu();
+        $("#cmp-export-pop")?.classList.add("hidden");
+        $("#cmp-export-btn")?.setAttribute("aria-expanded", "false");
       }
     });
   }

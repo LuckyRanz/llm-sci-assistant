@@ -4464,6 +4464,12 @@ html, body {
   padding: 0 3px;
 }
 
+.rail-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .rail-import-row {
   display: flex;
   gap: 6px;
@@ -5029,8 +5035,24 @@ html, body {
   transition: transform 0.18s var(--ease-out);
 }
 
-.pack-menu-btn[aria-expanded="true"] .pack-menu-chev {
+.pack-menu-btn[aria-expanded="true"] .pack-menu-chev,
+.dropdown-trigger-btn[aria-expanded="true"] .pack-menu-chev {
   transform: rotate(180deg);
+}
+
+.dropdown-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cmp-export-pop {
+  min-width: 178px;
+}
+
+.gate-warn {
+  color: var(--amber);
+  font-weight: 700;
 }
 
 .pack-menu-pop {

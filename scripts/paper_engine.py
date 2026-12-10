@@ -1362,30 +1362,61 @@ def mine_research_ideas(paper_ids: Optional[List[str]] = None, user_focus: str =
 
 # ==================== Library Cross-Paper Knowledge Graph ====================
 
+def _normalize_term_for_grounding(text: str) -> str:
+    return re.sub(r"[\s\-_/]+", "", (text or "").lower())
+
+
+def _find_multi_hop_paths(triples: List[Dict[str, Any]], max_paths: int = 4) -> List[Dict[str, Any]]:
+    """Find concise deduplicated 2-hop directed chains across extracted graph triples."""
+    outgoing: Dict[str, List[Dict[str, Any]]] = {}
+    for tr in triples:
+        outgoing.setdefault(tr["head"], []).append(tr)
+    candidates: List[Tuple[int, Dict[str, Any]]] = []
+    seen: set = set()
+    for e1 in triples:
+        mid = e1["tail"]
+        if mid == e1["head"]:
+            continue
+        for e2 in outgoing.get(mid, []):
+            end = e2["tail"]
+            if end in (e1["head"], mid):
+                continue
+            sig = (e1["head"], e1["relation"], mid, e2["relation"], end)
+            if sig in seen:
+                continue
+            seen.add(sig)
+            cross_paper = 1 if set(e1.get("doc_indices", [])) != set(e2.get("doc_indices", [])) else 0
+            candidates.append(
+                (
+                    cross_paper,
+                    {
+                        "nodes": [e1["head"], mid, end],
+                        "edges": [
+                            {"id": e1["id"], "relation": e1["relation"], "relation_zh": e1["relation_zh"], "color": e1["color"]},
+                            {"id": e2["id"], "relation": e2["relation"], "relation_zh": e2["relation_zh"], "color": e2["color"]},
+                        ],
+                    },
+                )
+            )
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return [item[1] for item in candidates[:max_paths]]
+
+
 def build_library_graph(paper_ids: Optional[List[str]] = None) -> Dict[str, Any]:
-    """Convert selected papers' structured triples into the interactive KG payload."""
+    """Build cross-paper KG with automated 3-gate grounding audit and execution trace."""
+    t_start = time.perf_counter()
     papers = LIBRARY.get_target_papers(paper_ids)
+    ms_retrieve = round((time.perf_counter() - t_start) * 1000.0, 1)
+
+    t_ext = time.perf_counter()
     dedup: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
     docs_out: List[Dict[str, Any]] = []
+    raw_triple_total = 0
 
     for idx, p in enumerate(papers):
-        clean_sent = p.get("zh_summary") or p.get("abstract", "")[:260]
-        docs_out.append(
-            {
-                "index": idx,
-                "doc_id": p.get("arxiv_id") or p["id"],
-                "topic": (p.get("tags") or ["论文库"])[0],
-                "source": f"{p.get('venue','论文库')} ({p.get('year','')})",
-                "title_zh": p.get("title_zh", p["title"]),
-                "clean": f"{p.get('title_zh', p['title'])} — {clean_sent}",
-                "head_span": None,
-                "tail_span": None,
-                "bm25_score": 1.0,
-                "relevance_pct": 100.0,
-                "audit": {"passed": True, "attempt": 1, "checks": {}},
-            }
-        )
-        for tr in p.get("triples", []):
+        raw_triples = p.get("triples", []) or []
+        raw_triple_total += len(raw_triples)
+        for tr in raw_triples:
             h = str(tr.get("head", "")).strip()
             r = str(tr.get("relation", "")).strip().upper()
             t = str(tr.get("tail", "")).strip()
@@ -1405,19 +1436,132 @@ def build_library_graph(paper_ids: Optional[List[str]] = None) -> Dict[str, Any]
                     "tail": t,
                     "doc_indices": [idx],
                     "doc_ids": [p.get("arxiv_id") or p["id"]],
-                    "source": f"{p.get('venue','')} ({p.get('year','')})",
+                    "source": f"{p.get('venue','论文库')} ({p.get('year','')})",
                     "recovered_by_retry": False,
                 }
             elif idx not in dedup[key]["doc_indices"]:
                 dedup[key]["doc_indices"].append(idx)
                 dedup[key]["doc_ids"].append(p.get("arxiv_id") or p["id"])
+    ms_extract = round((time.perf_counter() - t_ext) * 1000.0, 1)
 
+    t_ver = time.perf_counter()
+    pass_count = 0
+    total_terms_all = 0
+    exact_terms_all = 0
+    partial_terms_all = 0
+    stop_toks = {"of", "for", "and", "the", "in", "to", "with", "on", "by", "at", "from", "an", "as"}
+    for idx, p in enumerate(papers):
+        raw_triples = p.get("triples", []) or []
+        corpus_text = " ".join(
+            [
+                str(p.get("title", "")),
+                str(p.get("title_zh", "")),
+                str(p.get("abstract", "")),
+                str(p.get("zh_summary", "")),
+                str(p.get("problem", "")),
+                str(p.get("method", "")),
+                str(p.get("results", "")),
+                " ".join(p.get("strengths", []) or []),
+                " ".join(p.get("limitations", []) or []),
+                " ".join(p.get("modules", []) or []),
+                " ".join(p.get("tags", []) or []),
+            ]
+        )
+        corpus_low = corpus_text.lower()
+        corpus_norm = _normalize_term_for_grounding(corpus_text)
+        schema_bad = 0
+        enum_bad = 0
+        total_terms = 0
+        exact_terms = 0
+        partial_terms = 0
+        for tr in raw_triples:
+            h = str(tr.get("head", "")).strip()
+            r = str(tr.get("relation", "")).strip().upper()
+            t = str(tr.get("tail", "")).strip()
+            if not (h and r and t):
+                schema_bad += 1
+                continue
+            if r not in VALID_RELS:
+                enum_bad += 1
+            for term in (h, t):
+                total_terms += 1
+                if term.lower() in corpus_low or _normalize_term_for_grounding(term) in corpus_norm:
+                    exact_terms += 1
+                else:
+                    toks = [w for w in re.split(r"[\s\-_/()（）·,，:：]+", term.lower()) if len(w) >= 2 and w not in stop_toks]
+                    if toks and sum(1 for w in toks if w in corpus_low) * 2 >= len(toks):
+                        partial_terms += 1
+        unmatched_terms = total_terms - exact_terms - partial_terms
+        total_terms_all += total_terms
+        exact_terms_all += exact_terms
+        partial_terms_all += partial_terms
+        hard_ok = schema_bad == 0 and enum_bad == 0
+        ground_ok = unmatched_terms == 0
+        audit_status = "fail" if not hard_ok else ("ok" if ground_ok else "review")
+        if audit_status == "ok":
+            pass_count += 1
+        ground_parts = [f"精确命中 {exact_terms}/{total_terms}"]
+        if partial_terms:
+            ground_parts.append(f"词元关联 {partial_terms}")
+        if unmatched_terms:
+            ground_parts.append(f"概化短语 {unmatched_terms}（建议核对原文）")
+        clean_sent = p.get("zh_summary") or p.get("abstract", "")[:260]
+        docs_out.append(
+            {
+                "index": idx,
+                "doc_id": p.get("arxiv_id") or p["id"],
+                "topic": (p.get("tags") or ["论文库"])[0],
+                "source": f"{p.get('venue','论文库')} ({p.get('year','')})",
+                "title_zh": p.get("title_zh", p["title"]),
+                "clean": f"{p.get('title_zh', p['title'])} — {clean_sent}",
+                "head_span": None,
+                "tail_span": None,
+                "bm25_score": 1.0,
+                "relevance_pct": 100.0,
+                "audit": {
+                    "passed": hard_ok,
+                    "status": audit_status,
+                    "attempt": 1,
+                    "checks": {
+                        "json_schema": {
+                            "label": "结构完整性",
+                            "ok": schema_bad == 0,
+                            "detail": f"共 {len(raw_triples)} 条三元组，字段完整" if schema_bad == 0 else f"发现 {schema_bad} 条缺失头尾或关系字段",
+                        },
+                        "relation_enum": {
+                            "label": "7 类关系约束",
+                            "ok": enum_bad == 0,
+                            "detail": "全部属于 ACL SciERC 规范关系集" if enum_bad == 0 else f"过滤 {enum_bad} 条越界关系标签",
+                        },
+                        "entity_grounding": {
+                            "label": "原文术语核对",
+                            "ok": ground_ok,
+                            "warn": hard_ok and not ground_ok,
+                            "detail": "，".join(ground_parts) if total_terms else "当前论文暂无可核对三元组",
+                        },
+                    },
+                },
+            }
+        )
+    ms_verify = round((time.perf_counter() - t_ver) * 1000.0, 1)
+
+    t_rep = time.perf_counter()
     triples = list(dedup.values())
     degree: Counter = Counter()
     for t in triples:
         degree[t["head"]] += 1
         degree[t["tail"]] += 1
     hub, hub_deg = degree.most_common(1)[0] if degree else ("", 0)
+    multi_hop_paths = _find_multi_hop_paths(triples, max_paths=4)
+    ms_report = round((time.perf_counter() - t_rep) * 1000.0, 1)
+
+    covered_all = exact_terms_all + partial_terms_all
+    trajectory = [
+        {"node": "retrieve", "title": "加载入选文献", "status": "ok", "ms": ms_retrieve, "detail": f"读取左侧已勾选的 {len(papers)} 篇论文"},
+        {"node": "extract", "title": "聚合概念关系", "status": "ok", "ms": ms_extract, "detail": f"汇总 {raw_triple_total} 条原始关系，去重保留 {len(triples)} 条有效边"},
+        {"node": "verify", "title": "三道自动复查", "status": "ok" if pass_count == len(papers) else "warn", "ms": ms_verify, "detail": f"{pass_count}/{len(papers)} 篇通过全部核对；术语精确命中 {exact_terms_all}/{total_terms_all}（含词元关联 {covered_all}/{total_terms_all}）"},
+        {"node": "report", "title": "构建图谱与关联链", "status": "ok", "ms": ms_report, "detail": f"生成 {len(degree)} 个概念节点、{len(multi_hop_paths)} 条多跳链路"},
+    ]
 
     return {
         "ok": True,
@@ -1425,14 +1569,17 @@ def build_library_graph(paper_ids: Optional[List[str]] = None) -> Dict[str, Any]
         "paper_count": len(papers),
         "triples": triples,
         "docs": docs_out,
+        "trajectory": trajectory,
+        "node_timings": {"retrieve": ms_retrieve, "extract": ms_extract, "verify": ms_verify, "report": ms_report},
         "summary": {
-            "synthesis_zh": f"已汇总当前勾选的 {len(papers)} 篇论文，提取出 {len(triples)} 条跨论文核心概念关系，连接 {len(degree)} 个节点"
+            "synthesis_zh": f"已基于已选 {len(papers)} 篇论文自动校验并提取 {len(triples)} 条概念关系，连接 {len(degree)} 个节点"
             + (f"（中心节点为「{hub}」，关联 {hub_deg} 条边）。" if hub and hub_deg >= 2 else "。"),
             "entity_count": len(degree),
             "triple_count": len(triples),
             "doc_count": len(papers),
-            "pass_count": len(papers),
+            "pass_count": pass_count,
             "recovered_count": 0,
+            "multi_hop_paths": multi_hop_paths,
         },
     }
 

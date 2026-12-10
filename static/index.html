@@ -59,16 +59,14 @@
     <aside class="left-rail" id="left-rail" aria-label="已导入论文列表">
       <div class="rail-head">
         <span class="lib-count" id="lib-selected-stat">已选 0 / 0 篇</span>
-        <button class="icon-only-btn mobile-only" id="btn-close-left" type="button" aria-label="关闭论文库">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-      <div class="rail-import-row">
-        <button class="btn btn-primary btn-sm" id="btn-open-upload" type="button" style="flex:1;">
-          <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span>导入 PDF</span>
-        </button>
-        <button class="btn btn-secondary btn-sm" id="btn-open-arxiv" type="button">搜 arXiv</button>
+        <div class="rail-head-actions">
+          <button class="icon-only-btn" id="btn-open-import" type="button" title="导入论文（PDF / arXiv / 粘贴摘要）" aria-label="导入论文">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button class="icon-only-btn mobile-only" id="btn-close-left" type="button" aria-label="关闭论文库">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
       </div>
       <div class="rail-controls">
         <select id="pack-select" class="rail-select" aria-label="切换预置主题论文包"></select>
@@ -164,8 +162,23 @@
                 <button class="seg-btn active" data-qamode="matrix" type="button">对比矩阵</button>
                 <button class="seg-btn" data-qamode="rag" type="button">原文速查</button>
               </div>
-              <button class="icon-btn" id="btn-export-cmp-md" type="button">导出 Markdown</button>
-              <button class="icon-btn" id="btn-export-cmp-csv" type="button">导出 CSV</button>
+              <div class="pack-menu-wrap" id="cmp-export-wrap">
+                <button class="icon-btn dropdown-trigger-btn" id="cmp-export-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>导出</span>
+                  <svg class="pack-menu-chev" viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="pack-menu-pop cmp-export-pop hidden" id="cmp-export-pop" role="menu" aria-label="导出论文对比结果">
+                  <button class="pack-menu-item" id="btn-export-cmp-md" role="menuitem" type="button">
+                    <span>导出 Markdown</span>
+                    <span class="pmi-right mono">.md</span>
+                  </button>
+                  <button class="pack-menu-item" id="btn-export-cmp-csv" role="menuitem" type="button">
+                    <span>导出 CSV 表格</span>
+                    <span class="pmi-right mono">.csv</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -250,10 +263,6 @@
             <button class="btn btn-primary" id="btn-mine-ideas" type="button">挖掘空白与创新点</button>
             <button class="btn btn-secondary" id="btn-open-proposal" type="button">生成开题报告</button>
             <button class="btn btn-secondary" id="btn-open-slides" type="button">生成 PPT 大纲</button>
-            <button class="icon-btn" id="btn-export-ideas" type="button" title="仅导出简版空白与创新点提案">简版 .md</button>
-          </div>
-          <div class="studio-hint-row">
-            <span id="idea-sel-note" class="muted-text">基于当前已选文献分析</span>
           </div>
         </div>
 
@@ -337,11 +346,10 @@
     <section class="view" id="view-graph" aria-label="关系图谱">
       <div class="view-header">
         <div>
-          <h2 class="view-title">科研概念关系图谱与自检引擎</h2>
+          <h2 class="view-title">关系图谱</h2>
         </div>
         <div class="segmented" id="graph-mode-switcher" role="tablist">
-          <button class="seg-btn active" data-gmode="library" type="button">当前论文库图谱</button>
-          <button class="seg-btn" data-gmode="scierc" type="button">SciERC 自检 Agent 演示</button>
+          <button class="seg-btn active" data-gmode="library" type="button">论文图谱</button>
           <button class="seg-btn" data-gmode="single" type="button">单句划词提取</button>
         </div>
       </div>
@@ -395,7 +403,7 @@
         <div class="card graph-panel">
           <div class="panel-head">
             <div>
-              <h3 id="kg-panel-title">当前论文库跨篇概念关系图谱</h3>
+              <h3 id="kg-panel-title">论文概念关系图谱</h3>
               <span class="panel-sub" id="graph-stats-sub">拖动方块 · 滚轮缩放 · 点击连线核对出处</span>
             </div>
             <div class="graph-tools">
