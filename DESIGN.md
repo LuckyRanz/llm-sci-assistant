@@ -50,7 +50,15 @@
 - **Document-stream Agent dock**: Pure `#FFFFFF` thread; empty state shows centered intro + 4 dynamic hairline prompt rows (no overflowing bottom chip bar); active turns use a soft `#F3F5F8` rounded block for user input, borderless full-width Markdown flow for assistant answers, a compact single-line collapsible tool-trace `<details>` row, and an explicit footer scope toggle (`当前 · <简称>` / `已选 N 篇`).
 - **Radii & Elevation**: Small controls `6px`–`7px`, cards & popovers `10px`, Home composer `14px`–`15px`. Shadows use soft slate tint `rgba(15, 23, 42, 0.04 / 0.06 / 0.11)`.
 
-## 5. Motion & Accessibility
+## 5. Diagrams & Data Visualization (`diagram-design` · D1 Editorial Blueprint)
+- **Tinted fill + hairline stroke**: Bars, architecture focal nodes, memory ruler segments, and focal knowledge-graph hubs use `8%–15%` tinted fills paired with crisp `1.1px–1.65px` matching hairline strokes and zero drop shadows.
+- **Single focal accent**: Reserve strong color strictly for the takeaway series or node (e.g., in the 974-sentence latency bar chart, only `高速瘦身版 13.8 s` uses emerald tint/stroke while baseline & unmerged bars recede to muted slate `rgba(100, 116, 139, 0.13)`).
+- **Architecture schematic**: Rendered as inline SVG with dashed rounded tier boundaries, opaque `#FFFFFF` masked labels, orthogonal connectors drawn behind nodes, and a dashed rounded-orthogonal (`r=8`) Selective Reflection Retry loop linking verification failure back to vLLM FP8 inference. Interactive stage clicks sync with the 4-perspective focus switcher.
+- **Line & bar craft**: Cool faint gridlines `rgba(15, 23, 42, 0.07)` (baseline `rgba(15, 23, 42, 0.24)`), zero warm-beige leftovers; focal line carries solid dots (`r=3.5`), optional soft area fill on throughput, and direct right-end value labels with collision separation plus halo-masked baseline labels.
+- **Concept knowledge graph**: Cool `#F8FAFC` dot-grid SVG background (preserved verbatim on SVG export), flat `rx=6` nodes (Oxford Blue `#1E4388` hub tint + semantic role indicator dots), opaque `#F8FAFC` halo masks beneath edge pills so lines never slice across Chinese text, and a toolbar toggle between `全部` and `当前篇` (1-hop cross-paper neighborhood).
+
+## 6. Motion & Accessibility
+
 - **View & rail entrances**: GPU-composited glide (`viewGlideIn`, `railGlideLeft`, `railGlideRight`) using `cubic-bezier(0.16, 1, 0.3, 1)` rather than reflowing CSS grid column widths.
 - **Hero ambient lifecycle**: `#home-canvas` `requestAnimationFrame` loop and 2.8s keyword rotator automatically pause off-home and when `document.hidden === true`; under `prefers-reduced-motion: reduce`, animations collapse and the constellation renders a single static frame.
 - **Focus & keyboard**: Visible `:focus-visible` outline in `--primary` for buttons and navigation; borderless nested composer `<textarea>` inputs suppress duplicate inner focus rectangles. Shortcuts: `Ctrl+K` (focus Home input or Agent), `Enter` (send), `Shift+Enter` (newline), `Esc` (close modals and popovers).

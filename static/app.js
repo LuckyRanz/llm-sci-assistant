@@ -36,6 +36,7 @@
     selectedPathEdgeIds: null,
     graphLayout: "force",
     graphLang: "zh",
+    graphScope: "all", // "all" | "focus"
     kgNodes: [],
     kgEdges: [],
     kgTransform: { x: 0, y: 0, scale: 1 },
@@ -2238,7 +2239,7 @@
       mh.innerHTML = "";
     }
 
-    renderRelFilterBar(triples);
+    renderRelFilterBar(getScopedGraphContext().triples);
     renderTripleCards();
 
     $("#docs-list").innerHTML = docs
@@ -2300,9 +2301,35 @@
     $$("#kg-workspace-pane .subview").forEach((v) => v.classList.toggle("active", v.id === `subview-${name}`));
   }
 
-  function getFilteredTriples() {
+  function getScopedGraphContext() {
     const all = state.kgPayload?.triples || [];
-    return state.activeRelFilter === "ALL" ? all : all.filter((t) => t.relation === state.activeRelFilter);
+    const docs = state.kgPayload?.docs || [];
+    const focusBtn = $("#kg-scope-focus");
+    const cur = getActivePaper();
+    const curLabel = getPaperDisplayLabel(cur, 14);
+    if (focusBtn) {
+      focusBtn.title = cur ? `仅显示「${curLabel}」及其 1 跳直接关联概念` : "仅显示当前阅读论文及其关联概念";
+    }
+    if (state.graphScope !== "focus" || state.graphMode === "single" || !docs.length) {
+      return { triples: all, seedNodes: null, focusLabel: "" };
+    }
+    const curKey = cur?.arxiv_id || cur?.id || "";
+    let doc = docs.find((d) => curKey && d.doc_id === curKey) || docs.find((d) => cur?.title_zh && d.title_zh === cur.title_zh) || docs[0];
+    const seedNodes = new Set();
+    for (const t of all) {
+      if ((t.doc_indices || []).includes(doc.index)) {
+        seedNodes.add(t.head);
+        seedNodes.add(t.tail);
+      }
+    }
+    const scoped = all.filter((t) => seedNodes.has(t.head) || seedNodes.has(t.tail));
+    const focusLabel = getPaperDisplayLabel(cur && doc.doc_id === curKey ? cur : { title_zh: doc.title_zh, title: doc.doc_id }, 16);
+    return { triples: scoped, seedNodes, focusLabel };
+  }
+
+  function getFilteredTriples() {
+    const { triples } = getScopedGraphContext();
+    return state.activeRelFilter === "ALL" ? triples : triples.filter((t) => t.relation === state.activeRelFilter);
   }
 
   function renderRelFilterBar(triples) {
@@ -2327,7 +2354,7 @@
       state.selectedTripleId = null;
       state.selectedNode = null;
       state.selectedPathEdgeIds = null;
-      renderRelFilterBar(state.kgPayload.triples);
+      renderRelFilterBar(getScopedGraphContext().triples);
       renderTripleCards();
       buildAndRenderGraph();
     };
@@ -2561,62 +2588,89 @@
     else computeForceLayout(nodes, edges);
 
     state.kgNodes = nodes; state.kgEdges = edges;
-    $("#graph-stats-sub").textContent = `${nodes.length} 个概念 · ${edges.length} 条关系 · 可拖拽 / 缩放 / 点击溯源`;
+    const scopeCtx = getScopedGraphContext();
+    const seedNodes = scopeCtx.seedNodes;
+    $("#graph-stats-sub").textContent = scopeCtx.focusLabel
+      ? `聚焦「${scopeCtx.focusLabel}」(1 跳) · ${nodes.length} 个概念 · ${edges.length} 条关系`
+      : `${nodes.length} 个概念 · ${edges.length} 条关系 · 可拖拽 / 缩放 / 点击溯源`;
+
+    const UI_FONT = '"Noto Sans SC", "Inter", "PingFang SC", "Microsoft YaHei UI", sans-serif';
+    const MONO_FONT = '"Cascadia Code", "JetBrains Mono", "Consolas", ui-monospace, monospace';
+    const KG_BG = "#f8fafc";
 
     svg.innerHTML = "";
     const defs = svgEl("defs");
-    const cols = new Map(edges.map((e) => [e.relation, e.color]));
+    const dotPat = svgEl("pattern", { id: "kg-dot-grid", width: "18", height: "18", patternUnits: "userSpaceOnUse" });
+    dotPat.appendChild(svgEl("circle", { cx: "9", cy: "9", r: "0.9", fill: "#cbd5e1" }));
+    defs.appendChild(dotPat);
+
+    const cols = new Map(edges.map((e) => [e.relation, relMeta(e.relation).color || e.color]));
     for (const [rel, color] of cols.entries()) {
-      const mk = svgEl("marker", { id: `arrow-${rel}`, viewBox: "0 0 10 10", refX: "8.2", refY: "5", markerWidth: "6.5", markerHeight: "6.5", orient: "auto-start-reverse" });
-      mk.appendChild(svgEl("path", { d: "M 0 1.2 L 9 5 L 0 8.8 z", fill: color }));
+      const mk = svgEl("marker", { id: `arrow-${rel}`, viewBox: "0 0 10 10", refX: "8.4", refY: "5", markerWidth: "5.8", markerHeight: "5.8", orient: "auto-start-reverse" });
+      mk.appendChild(svgEl("path", { d: "M 0 1.4 L 9 5 L 0 8.6 z", fill: color }));
       defs.appendChild(mk);
     }
     svg.appendChild(defs);
+    svg.appendChild(svgEl("rect", { width: KG_W, height: KG_H, fill: KG_BG }));
+    svg.appendChild(svgEl("rect", { width: KG_W, height: KG_H, fill: "url(#kg-dot-grid)" }));
+
     const vp = svgEl("g", { id: "kg-viewport" });
     const eLayer = svgEl("g"), nLayer = svgEl("g");
     vp.append(eLayer, nLayer); svg.appendChild(vp);
 
     const placed = [];
     for (const e of edges) {
+      const rm = relMeta(e.relation);
+      const eColor = rm.color || e.color;
+      const eBg = rm.bg || e.bg;
+      const eBorder = rm.border || e.border;
       const s = nmap.get(e.source), t = nmap.get(e.target);
       const geom = edgeGeometry(e, s, t, nodes);
-      const disp = state.graphLang === "zh" ? relMeta(e.relation).zh : e.relation;
-      let lblW = 16; for (const ch of disp) lblW += /[\u4e00-\u9fa5]/.test(ch) ? 11.5 : 6.4;
-      lblW = Math.max(44, lblW);
-      const lblH = 21;
+      const disp = state.graphLang === "zh" ? rm.zh : e.relation;
+      let lblW = 16; for (const ch of disp) lblW += /[\u4e00-\u9fa5]/.test(ch) ? 10.6 : 6.2;
+      lblW = Math.max(40, lblW);
+      const lblH = 19;
       let lx = geom.mx, ly = geom.my;
       for (const pl of placed) {
-        if (Math.abs(lx - pl.x) < (lblW + pl.w) / 2 + 4 && Math.abs(ly - pl.y) < lblH + 4) ly += ly >= pl.y ? lblH + 5 : -(lblH + 5);
+        if (Math.abs(lx - pl.x) < (lblW + pl.w) / 2 + 5 && Math.abs(ly - pl.y) < lblH + 5) ly += ly >= pl.y ? lblH + 6 : -(lblH + 6);
       }
       placed.push({ x: lx, y: ly, w: lblW });
 
       const g = svgEl("g", { class: "kg-edge" });
       const hitPath = svgEl("path", { d: geom.d, fill: "none", stroke: "transparent", "stroke-width": 14 });
-      const path = svgEl("path", { d: geom.d, fill: "none", stroke: e.color, "stroke-width": 2, "stroke-dasharray": e.recovered ? "5 3" : null, "marker-end": `url(#arrow-${e.relation})` });
-      const lblBg = svgEl("rect", { x: lx - lblW / 2, y: ly - lblH / 2, width: lblW, height: lblH, rx: 10.5, fill: e.bg, stroke: e.border, "stroke-width": 1.2 });
-      const lblTxt = svgEl("text", { x: lx, y: ly + (state.graphLang === "zh" ? 3.8 : 3.4), "text-anchor": "middle", "font-size": state.graphLang === "zh" ? 10.8 : 9.6, "font-weight": 700, fill: e.color, "font-family": state.graphLang === "zh" ? "Inter, PingFang SC, Microsoft YaHei UI, sans-serif" : "JetBrains Mono, monospace" }, disp);
-      g.append(hitPath, path, lblBg, lblTxt);
+      const path = svgEl("path", { d: geom.d, fill: "none", stroke: eColor, "stroke-width": 1.45, "stroke-opacity": "0.86", "stroke-dasharray": e.recovered ? "5 3" : null, "marker-end": `url(#arrow-${e.relation})` });
+      // Opaque canvas-colored halo mask keeps lines from slicing through label text
+      const lblMask = svgEl("rect", { x: lx - lblW / 2 - 2.5, y: ly - lblH / 2 - 2, width: lblW + 5, height: lblH + 4, rx: 11.5, fill: KG_BG });
+      const lblBg = svgEl("rect", { x: lx - lblW / 2, y: ly - lblH / 2, width: lblW, height: lblH, rx: 9.5, fill: eBg, stroke: eBorder, "stroke-width": 1 });
+      const lblTxt = svgEl("text", { x: lx, y: ly + (state.graphLang === "zh" ? 3.5 : 3.1), "text-anchor": "middle", "font-size": state.graphLang === "zh" ? 10.2 : 9.2, "font-weight": 600, fill: eColor, "font-family": state.graphLang === "zh" ? UI_FONT : MONO_FONT }, disp);
+      g.append(hitPath, path, lblMask, lblBg, lblTxt);
       g.onclick = (evt) => { evt.stopPropagation(); selectTriple(state.selectedTripleId === e.id ? null : e.id); };
-      g.onmouseenter = (evt) => showTooltip(evt, `<strong>${esc(e.source)}</strong><br/>→ ${esc(relMeta(e.relation).zh_full)} (${esc(e.relation)})<br/>→ <strong>${esc(e.target)}</strong>`);
+      g.onmouseenter = (evt) => showTooltip(evt, `<strong>${esc(e.source)}</strong><br/>→ ${esc(rm.zh_full || rm.zh)} (${esc(e.relation)})<br/>→ <strong>${esc(e.target)}</strong>`);
       g.onmousemove = moveTooltip; g.onmouseleave = hideTooltip;
-      e._els = { g, hitPath, path, lblBg, lblTxt, lblW, lblH };
+      e._els = { g, hitPath, path, lblMask, lblBg, lblTxt, lblW, lblH };
       eLayer.appendChild(g);
     }
 
     const maxDeg = Math.max(...nodes.map((n) => n.degree), 1);
     for (const nd of nodes) {
       const isHub = nd.degree >= 2 && nd.degree === maxDeg;
-      const stroke = isHub ? "#1e4388" : nd.inDeg === 0 ? "#3b82f6" : nd.outDeg === 0 ? "#047857" : "#475569";
+      const isNeighborOnly = seedNodes && !seedNodes.has(nd.id);
+      const dotColor = isHub ? "#1e4388" : nd.inDeg === 0 ? "#1e4388" : nd.outDeg === 0 ? "#047857" : "#64748b";
+      const nodeStroke = isHub ? "#1e4388" : isNeighborOnly ? "#cbd5e1" : seedNodes ? "#475569" : "#94a3b8";
+      const nodeFill = isHub ? "rgba(30, 67, 136, 0.088)" : "#ffffff";
       const g = svgEl("g", { class: "kg-node", transform: `translate(${nd.x.toFixed(1)}, ${nd.y.toFixed(1)})` });
-      g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2 + 2, width: nd.w, height: nd.h, rx: 9, fill: "rgba(24,24,27,0.06)" }));
-      g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2, width: nd.w, height: nd.h, rx: 9, fill: isHub ? "#eff6ff" : "#fff", stroke, "stroke-width": isHub ? 2 : 1.4 }));
-      g.appendChild(svgEl("circle", { cx: -nd.w / 2 + 12, cy: 0, r: 3.5, fill: stroke }));
+      // Opaque mask beneath tinted hub keeps edge strokes hidden behind node fill
+      if (isHub) {
+        g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2, width: nd.w, height: nd.h, rx: 6, fill: "#ffffff" }));
+      }
+      g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2, width: nd.w, height: nd.h, rx: 6, fill: nodeFill, stroke: nodeStroke, "stroke-width": isHub ? 1.65 : 1.15, "stroke-dasharray": isNeighborOnly ? "4 3" : null }));
+      g.appendChild(svgEl("circle", { cx: -nd.w / 2 + 11.5, cy: 0, r: 3, fill: dotColor, opacity: isNeighborOnly ? "0.65" : "1" }));
       if (nd.lines.length === 1) {
-        g.appendChild(svgEl("text", { x: 5, y: 4, "text-anchor": "middle", "font-size": 11.4, "font-weight": isHub ? 700 : 600, fill: "#18181b" }, nd.lines[0]));
+        g.appendChild(svgEl("text", { x: 5, y: 3.8, "text-anchor": "middle", "font-size": 11.2, "font-weight": isHub ? 700 : 600, fill: "#0f172a", "font-family": UI_FONT }, nd.lines[0]));
       } else {
-        const tx = svgEl("text", { x: 5, y: -4, "text-anchor": "middle", "font-size": 10.9, "font-weight": isHub ? 700 : 600, fill: "#18181b" });
+        const tx = svgEl("text", { x: 5, y: -3.8, "text-anchor": "middle", "font-size": 10.6, "font-weight": isHub ? 700 : 600, fill: "#0f172a", "font-family": UI_FONT });
         tx.appendChild(svgEl("tspan", { x: 5, dy: 0 }, nd.lines[0]));
-        tx.appendChild(svgEl("tspan", { x: 5, dy: 14 }, nd.lines[1]));
+        tx.appendChild(svgEl("tspan", { x: 5, dy: 13.8 }, nd.lines[1]));
         g.appendChild(tx);
       }
       let dragging = false, moved = false, sp = null, op = null;
@@ -2631,8 +2685,9 @@
           if (e.source !== nd.id && e.target !== nd.id) continue;
           const gm = edgeGeometry(e, nmap.get(e.source), nmap.get(e.target), nodes);
           e._els.hitPath.setAttribute("d", gm.d); e._els.path.setAttribute("d", gm.d);
+          e._els.lblMask.setAttribute("x", gm.mx - e._els.lblW / 2 - 2.5); e._els.lblMask.setAttribute("y", gm.my - e._els.lblH / 2 - 2);
           e._els.lblBg.setAttribute("x", gm.mx - e._els.lblW / 2); e._els.lblBg.setAttribute("y", gm.my - e._els.lblH / 2);
-          e._els.lblTxt.setAttribute("x", gm.mx); e._els.lblTxt.setAttribute("y", gm.my + (state.graphLang === "zh" ? 3.8 : 3.4));
+          e._els.lblTxt.setAttribute("x", gm.mx); e._els.lblTxt.setAttribute("y", gm.my + (state.graphLang === "zh" ? 3.5 : 3.1));
         }
       });
       g.addEventListener("pointerup", (evt) => { if (!dragging) return; dragging = false; try { g.releasePointerCapture(evt.pointerId); } catch (_) {} if (!moved) selectNode(nd.id); });
@@ -2780,13 +2835,15 @@
     $("#ext-json").textContent = state.lastExtractJson;
   }
 
-  // ==================== VIEW 5: TECH & BENCHMARKS ====================
+  // ==================== VIEW 5: TECH & BENCHMARKS (D1 EDITORIAL BLUEPRINT) ====================
+  const CHART_FONT = '"Noto Sans SC", "Inter", "PingFang SC", "Microsoft YaHei UI", sans-serif';
+  const CHART_MONO = '"Cascadia Code", "JetBrains Mono", "Consolas", ui-monospace, monospace';
   const ACC_SERIES = [
-    { key: "macro_f1", label: "7类综合分 (Macro-F1)", color: "#1e4388" },
-    { key: "strict_e2e", label: "三项全对 (Strict E2E)", color: "#047857" },
-    { key: "relation_acc", label: "关系猜对率 (Acc)", color: "#6d28d9" },
-    { key: "entity_exact", label: "不改词率 (Entity Exact)", color: "#0e7490" },
-    { key: "strict_json", label: "格式规范 (JSON)", color: "#94a3b8" },
+    { key: "macro_f1", label: "7类综合分 (Macro-F1)", color: "#1e4388", fill: "rgba(30, 67, 136, 0.16)" },
+    { key: "strict_e2e", label: "三项全对 (Strict E2E)", color: "#047857", fill: "rgba(4, 120, 87, 0.15)" },
+    { key: "relation_acc", label: "关系猜对率 (Acc)", color: "#475569", fill: "rgba(71, 85, 105, 0.14)" },
+    { key: "entity_exact", label: "不改词率 (Entity Exact)", color: "#0f6a72", fill: "rgba(15, 106, 114, 0.14)" },
+    { key: "strict_json", label: "格式规范 (JSON)", color: "#94a3b8", fill: "rgba(148, 163, 184, 0.14)" },
   ];
 
   function renderTechStatic() {
@@ -2814,10 +2871,48 @@
     $("#tbl-serving-body").innerHTML = state.bench.serving.map((r) => `<tr class="${r.code === "vLLM FP8" && r.concurrency === 32 ? "row-best" : ""}"><td><strong>${esc(r.engine)}</strong></td><td class="num">${r.concurrency} 人</td><td class="num"><strong>${r.throughput.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</strong></td><td class="num">${r.ttft_ms.toFixed(1)}</td><td class="num">${r.tpot_ms.toFixed(1)}</td><td class="num">${r.p99_s.toFixed(2)}</td><td class="num">${r.speedup.toFixed(2)}×</td><td><span class="${r.p99_s <= 2.0 ? "sla-ok" : "sla-miss"}">${r.p99_s <= 2.0 ? "✓ 达标" : ">2s"}</span></td></tr>`).join("");
 
     const m = state.bench.memory, tot = m.gpu_total_gib;
+    const vx = (g) => 86 + (g / tot) * 448;
+    const bf16W = vx(m.bf16_weights_gib) - 86;
+    const fp8W = vx(m.fp8_weights_gib) - 86;
+    const kvW = vx(m.fp8_weights_gib + m.fp8_kv_cache_gib) - vx(m.fp8_weights_gib);
+    const savedGib = (m.bf16_weights_gib - m.fp8_weights_gib).toFixed(2);
+    const rulerTicks = [0, 6, 12, 18, 24]
+      .map((g) => {
+        const x = vx(g).toFixed(1);
+        return `<line x1="${x}" y1="22" x2="${x}" y2="128" stroke="${g === 0 ? "rgba(15,23,42,0.22)" : "rgba(15,23,42,0.07)"}" stroke-width="1"/>`
+          + `<text x="${x}" y="144" text-anchor="middle" font-size="9.6" fill="#667085" font-family="Cascadia Code, Consolas, monospace">${g} GiB</text>`;
+      })
+      .join("");
+    const xSaveL = vx(m.fp8_weights_gib).toFixed(1);
+    const xSaveR = vx(m.bf16_weights_gib).toFixed(1);
+    const xSaveM = ((vx(m.fp8_weights_gib) + vx(m.bf16_weights_gib)) / 2).toFixed(1);
     $("#chart-vram-wrap").innerHTML = `
-      <div><div class="vram-row-head"><span><strong>压缩前（16 位 BF16）</strong></span><span class="mono">权重 <strong>${m.bf16_weights_gib} GiB</strong> / 24 GiB</span></div><div class="vram-track"><div class="vram-seg bf16" style="width:${(m.bf16_weights_gib / tot * 100).toFixed(1)}%">${m.bf16_weights_gib} GiB</div><div class="vram-seg kv-light" style="width:24%">剩余空间较小</div></div></div>
-      <div><div class="vram-row-head"><span><strong>压缩后（8 位 FP8）</strong></span><span class="mono" style="color:#047857;">权重 <strong>${m.fp8_weights_gib} GiB (-${m.weight_saving_pct}%)</strong></span></div><div class="vram-track"><div class="vram-seg fp8" style="width:${(m.fp8_weights_gib / tot * 100).toFixed(1)}%">${m.fp8_weights_gib} GiB</div><div class="vram-seg kv" style="width:${(m.fp8_kv_cache_gib / tot * 100).toFixed(1)}%">并发缓存 ${m.fp8_kv_cache_gib} GiB</div><div class="vram-seg overhead" style="width:3%"></div></div></div>
-      <div class="vram-summary-box"><strong>一句话看懂：</strong>模型从 16 位压成 8 位少占 <strong>6.16 GiB 显存（省 43.0%）</strong>，腾出 <strong>11.84 GiB</strong> 给更多人同时排队提问，且 974 题实测完全没掉分（82.97%）。</div>`;
+      <svg class="vram-svg" viewBox="0 0 560 162" role="img" aria-label="RTX 4090 24 GiB 显存对比标尺：BF16 权重 ${m.bf16_weights_gib} GiB，FP8 权重 ${m.fp8_weights_gib} GiB，并发缓存 ${m.fp8_kv_cache_gib} GiB">
+        ${rulerTicks}
+        <text x="76" y="47" text-anchor="end" font-size="11.2" font-weight="500" fill="#475569">BF16 压缩前</text>
+        <rect x="86" y="30" width="448" height="26" rx="3" fill="#f8fafc" stroke="#e1e5ec" stroke-width="1"/>
+        <rect x="86" y="30" width="${bf16W.toFixed(1)}" height="26" rx="3" fill="#ffffff"/>
+        <rect x="86" y="30" width="${bf16W.toFixed(1)}" height="26" rx="3" fill="rgba(100, 116, 139, 0.14)" stroke="#94a3b8" stroke-width="1.15"/>
+        <text x="${(86 + bf16W / 2).toFixed(1)}" y="46.5" text-anchor="middle" font-size="10.2" font-weight="600" fill="#334155" font-family="Cascadia Code, Consolas, monospace">模型权重 ${m.bf16_weights_gib} GiB</text>
+        <text x="${(86 + bf16W + (448 - bf16W) / 2).toFixed(1)}" y="46.5" text-anchor="middle" font-size="9.6" fill="#667085">可用缓存受限</text>
+
+        <!-- Dashed dimension callout for saved weight memory -->
+        <line x1="${xSaveL}" y1="59" x2="${xSaveL}" y2="85" stroke="#1e4388" stroke-width="1" stroke-dasharray="3,2"/>
+        <line x1="${xSaveR}" y1="59" x2="${xSaveR}" y2="75" stroke="#1e4388" stroke-width="1" stroke-dasharray="3,2"/>
+        <line x1="${xSaveL}" y1="71" x2="${xSaveR}" y2="71" stroke="#1e4388" stroke-width="1"/>
+        <rect x="${(Number(xSaveM) - 52).toFixed(1)}" y="61" width="104" height="18" rx="3" fill="#ffffff"/>
+        <text x="${xSaveM}" y="73.5" text-anchor="middle" font-size="9.4" font-weight="700" fill="#1e4388" font-family="Cascadia Code, Consolas, monospace">省 ${savedGib}G (−${m.weight_saving_pct}%)</text>
+
+        <text x="76" y="106" text-anchor="end" font-size="11.2" font-weight="700" fill="#0f172a">FP8 压缩后</text>
+        <rect x="86" y="89" width="448" height="26" rx="3" fill="#f8fafc" stroke="#e1e5ec" stroke-width="1"/>
+        <rect x="86" y="89" width="${fp8W.toFixed(1)}" height="26" rx="3" fill="#ffffff"/>
+        <rect x="86" y="89" width="${fp8W.toFixed(1)}" height="26" rx="3" fill="rgba(30, 67, 136, 0.12)" stroke="#1e4388" stroke-width="1.45"/>
+        <text x="${(86 + fp8W / 2).toFixed(1)}" y="105.5" text-anchor="middle" font-size="10" font-weight="700" fill="#1e4388" font-family="Cascadia Code, Consolas, monospace">权重 ${m.fp8_weights_gib} GiB</text>
+        <rect x="${(vx(m.fp8_weights_gib) + 2).toFixed(1)}" y="89" width="${(kvW - 2).toFixed(1)}" height="26" rx="3" fill="#ffffff"/>
+        <rect x="${(vx(m.fp8_weights_gib) + 2).toFixed(1)}" y="89" width="${(kvW - 2).toFixed(1)}" height="26" rx="3" fill="rgba(4, 120, 87, 0.13)" stroke="#047857" stroke-width="1.45"/>
+        <text x="${(vx(m.fp8_weights_gib) + kvW / 2 + 1).toFixed(1)}" y="105.5" text-anchor="middle" font-size="10" font-weight="700" fill="#047857" font-family="Cascadia Code, Consolas, monospace">并发 KV Cache ${m.fp8_kv_cache_gib} GiB</text>
+      </svg>
+      <div class="vram-summary-box"><strong>一句话看懂：</strong>模型从 16 位压成 8 位少占 <strong>${savedGib} GiB 显存（省 ${m.weight_saving_pct}%）</strong>，腾出 <strong>${m.fp8_kv_cache_gib} GiB</strong> 给更多人同时排队提问，且 974 题实测完全没掉分（82.97%）。</div>`;
 
     $("#lessons-grid").innerHTML = state.bench.lessons.map((l) => `<div class="lesson-card"><span class="lesson-tag">${esc(l.tag)}</span><h4>${esc(l.title)}</h4><p>${esc(l.detail)}</p></div>`).join("");
 
@@ -2850,99 +2945,157 @@
 
   function renderAccChart() {
     const wrap = $("#chart-acc-wrap"); wrap.innerHTML = "";
-    const W = 560, H = 285, pad = { l: 42, r: 16, t: 22, b: 40 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const W = 560, H = 285, pad = { l: 44, r: 14, t: 24, b: 38 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}` });
     const rows = state.bench.accuracy, active = ACC_SERIES.filter((s) => state.accMetrics.has(s.key));
     [0, 25, 50, 75, 100].forEach((v) => {
       const y = pad.t + ch - (v / 100) * ch;
-      svg.appendChild(svgEl("line", { x1: pad.l, y1: y, x2: W - pad.r, y2: y, stroke: v === 0 ? "#a1a1aa" : "#eceae2" }));
-      svg.appendChild(svgEl("text", { x: pad.l - 8, y: y + 3.5, "text-anchor": "end", "font-size": 10.2, fill: "#71717a", "font-family": "JetBrains Mono, monospace" }, `${v}%`));
+      svg.appendChild(svgEl("line", { x1: pad.l, y1: y, x2: W - pad.r, y2: y, stroke: v === 0 ? "rgba(15,23,42,0.24)" : "rgba(15,23,42,0.07)", "stroke-width": v === 0 ? 1 : 0.85 }));
+      svg.appendChild(svgEl("text", { x: pad.l - 8, y: y + 3.4, "text-anchor": "end", "font-size": 9.8, fill: "#667085", "font-family": CHART_MONO }, `${v}%`));
     });
-    const gw = cw / rows.length, gap = 4, bw = Math.min(28, (gw - 24 - (active.length - 1) * gap) / active.length);
+    const gw = cw / rows.length, gap = 4, bw = Math.min(26, (gw - 22 - (active.length - 1) * gap) / active.length);
     const tbw = active.length * bw + (active.length - 1) * gap;
     rows.forEach((r, gi) => {
       const gx = pad.l + gi * gw + (gw - tbw) / 2;
+      const isBest = r.id === "vllm_fp8";
+      if (isBest) {
+        svg.appendChild(svgEl("rect", { x: pad.l + gi * gw + 4, y: pad.t - 8, width: gw - 8, height: ch + 8, rx: 5, fill: "rgba(30, 67, 136, 0.038)" }));
+      }
       active.forEach((s, si) => {
-        const v = r[s.key], bh = (v / 100) * ch, bx = gx + si * (bw + gap), by = pad.t + ch - bh;
-        const rect = svgEl("rect", { x: bx, y: by, width: bw, height: bh, rx: 3, fill: s.color, style: "cursor:pointer;" });
+        const v = r[s.key], bh = Math.max(2, (v / 100) * ch), bx = gx + si * (bw + gap), by = pad.t + ch - bh;
+        svg.appendChild(svgEl("rect", { x: bx, y: by, width: bw, height: bh, rx: 2.5, fill: "#ffffff" }));
+        const rect = svgEl("rect", { x: bx, y: by, width: bw, height: bh, rx: 2.5, fill: s.fill, stroke: s.color, "stroke-width": isBest ? 1.45 : 1.1, style: "cursor:pointer;" });
         rect.onmouseenter = (e) => showTooltip(e, `<strong>${esc(r.label)}</strong><br/>${esc(s.label)}: <strong>${v.toFixed(2)}%</strong>`);
         rect.onmousemove = moveTooltip; rect.onmouseleave = hideTooltip;
         svg.appendChild(rect);
-        if (active.length <= 3) svg.appendChild(svgEl("text", { x: bx + bw / 2, y: by - 4, "text-anchor": "middle", "font-size": 9, "font-weight": 600, fill: "#3f3f46", "font-family": "JetBrains Mono, monospace" }, v.toFixed(1)));
+        if (active.length <= 3) svg.appendChild(svgEl("text", { x: bx + bw / 2, y: by - 4.5, "text-anchor": "middle", "font-size": 8.6, "font-weight": isBest ? 700 : 500, fill: isBest ? s.color : "#475569", "font-family": CHART_MONO }, v.toFixed(1)));
       });
-      svg.appendChild(svgEl("text", { x: pad.l + gi * gw + gw / 2, y: H - 14, "text-anchor": "middle", "font-size": 11.2, "font-weight": r.id === "vllm_fp8" ? 700 : 500, fill: r.id === "vllm_fp8" ? "#1e4388" : "#3f3f46" }, r.short));
+      svg.appendChild(svgEl("text", { x: pad.l + gi * gw + gw / 2, y: H - 13, "text-anchor": "middle", "font-size": 10.8, "font-weight": isBest ? 700 : 500, fill: isBest ? "#1e4388" : "#475569", "font-family": CHART_FONT }, r.short));
     });
     wrap.appendChild(svg);
   }
 
   function renderEvalTimeChart() {
     const wrap = $("#chart-time-wrap"); wrap.innerHTML = "";
-    const W = 560, H = 310, pad = { l: 96, r: 108, t: 22, b: 36 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const W = 560, H = 300, pad = { l: 96, r: 108, t: 18, b: 34 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}` });
     [0, 50, 100, 150, 200].forEach((v) => {
       const x = pad.l + (v / 200) * cw;
-      svg.appendChild(svgEl("line", { x1: x, y1: pad.t, x2: x, y2: H - pad.b, stroke: v === 0 ? "#a1a1aa" : "#eceae2" }));
-      svg.appendChild(svgEl("text", { x, y: H - 14, "text-anchor": "middle", "font-size": 10.2, fill: "#71717a", "font-family": "JetBrains Mono, monospace" }, `${v}秒`));
+      svg.appendChild(svgEl("line", { x1: x, y1: pad.t, x2: x, y2: H - pad.b, stroke: v === 0 ? "rgba(15,23,42,0.24)" : "rgba(15,23,42,0.07)", "stroke-width": v === 0 ? 1 : 0.85 }));
+      svg.appendChild(svgEl("text", { x, y: H - 12, "text-anchor": "middle", "font-size": 9.8, fill: "#667085", "font-family": CHART_MONO }, `${v}s`));
     });
-    const colors = { base: "#71717a", lora_r8: "#d97706", lora_r16: "#b91c1c", sft_dpo: "#6d28d9", vllm_fp8: "#047857" };
-    const tags = { base: "原始基准", lora_r8: "外挂慢 1.40×", lora_r16: "外挂慢 1.97×", sft_dpo: "外挂慢 1.74×", vllm_fp8: "快 12.6× ✓" };
+    const tags = { base: "基准 1.0×", lora_r8: "外挂慢 1.40×", lora_r16: "外挂慢 1.97×", sft_dpo: "外挂慢 1.74×", vllm_fp8: "快 12.6× ✓" };
     const rs = ch / state.bench.accuracy.length;
-    const bh = Math.min(30, Math.max(20, rs * 0.58));
+    const bh = Math.min(28, Math.max(19, rs * 0.56));
     state.bench.accuracy.forEach((r, i) => {
-      const cy = pad.t + i * rs + rs / 2, bw = (r.eval_time_s / 200) * cw;
-      const col = colors[r.id] || "#475569";
-      svg.appendChild(svgEl("text", { x: pad.l - 10, y: cy + 4, "text-anchor": "end", "font-size": 11.2, "font-weight": r.id === "vllm_fp8" ? 700 : 500, fill: "#27272a" }, r.short));
-      const rect = svgEl("rect", { x: pad.l, y: cy - bh / 2, width: Math.max(4, bw), height: bh, rx: 5, fill: col, style: "cursor:pointer;" });
-      rect.onmouseenter = (e) => showTooltip(e, `<strong>${esc(r.label)}</strong><br/>耗时：<strong>${r.eval_time_s.toFixed(1)} 秒</strong>`);
+      const isFocal = r.id === "vllm_fp8";
+      const cy = pad.t + i * rs + rs / 2, bw = Math.max(5, (r.eval_time_s / 200) * cw);
+      const fill = isFocal ? "rgba(4, 120, 87, 0.14)" : "rgba(100, 116, 139, 0.13)";
+      const stroke = isFocal ? "#047857" : "#94a3b8";
+      svg.appendChild(svgEl("text", { x: pad.l - 10, y: cy + 3.8, "text-anchor": "end", "font-size": 11.2, "font-weight": isFocal ? 700 : 500, fill: isFocal ? "#0f172a" : "#475569", "font-family": CHART_FONT }, r.short));
+      svg.appendChild(svgEl("rect", { x: pad.l, y: cy - bh / 2, width: bw, height: bh, rx: 3, fill: "#ffffff" }));
+      const rect = svgEl("rect", { x: pad.l, y: cy - bh / 2, width: bw, height: bh, rx: 3, fill, stroke, "stroke-width": isFocal ? 1.55 : 1.05, style: "cursor:pointer;" });
+      rect.onmouseenter = (e) => showTooltip(e, `<strong>${esc(r.label)}</strong><br/>974 句总耗时：<strong>${r.eval_time_s.toFixed(1)} 秒</strong>`);
       rect.onmousemove = moveTooltip; rect.onmouseleave = hideTooltip;
       svg.appendChild(rect);
-      svg.appendChild(svgEl("text", { x: pad.l + bw + 8, y: cy - 1, "font-size": 11.2, "font-weight": 700, fill: col, "font-family": "JetBrains Mono, monospace" }, `${r.eval_time_s.toFixed(1)}s`));
-      svg.appendChild(svgEl("text", { x: pad.l + bw + 8, y: cy + 11.5, "font-size": 9.8, fill: "#71717a" }, tags[r.id] || ""));
+      svg.appendChild(svgEl("text", { x: pad.l + bw + 9, y: cy - 0.8, "font-size": 11, "font-weight": isFocal ? 700 : 600, fill: isFocal ? "#047857" : "#334155", "font-family": CHART_MONO }, `${r.eval_time_s.toFixed(1)}s`));
+      svg.appendChild(svgEl("text", { x: pad.l + bw + 9, y: cy + 11.4, "font-size": 9.5, fill: isFocal ? "#047857" : "#667085", "font-family": CHART_FONT }, tags[r.id] || ""));
     });
     wrap.appendChild(svg);
   }
 
   function renderServingChart() {
     const mm = {
-      throughput: { title: "1~32 人同时提问：总输出速度对比 (tok/s)", max: 2600, ticks: [0, 650, 1300, 1950, 2600], sla: null },
-      p99_s: { title: "99% 用户等待时间对比 (秒 · 越低越好)", max: 4.2, ticks: [0, 1, 2, 3, 4], sla: 2.0 },
-      ttft_ms: { title: "首字等待时间 (TTFT 毫秒 · 越低越好)", max: 220, ticks: [0, 50, 100, 150, 200], sla: null },
-      tpot_ms: { title: "每字生成间隔 (TPOT 毫秒 · 越低越好)", max: 32, ticks: [0, 8, 16, 24, 32], sla: null },
+      throughput: { title: "1~32 人同时提问：总输出速度对比 (tok/s)", max: 2600, ticks: [0, 650, 1300, 1950, 2600], sla: null, area: true },
+      p99_s: { title: "99% 用户等待时间对比 (秒 · 越低越好)", max: 4.2, ticks: [0, 1, 2, 3, 4], sla: 2.0, area: false },
+      ttft_ms: { title: "首字等待时间 (TTFT 毫秒 · 越低越好)", max: 220, ticks: [0, 50, 100, 150, 200], sla: null, area: false },
+      tpot_ms: { title: "每字生成间隔 (TPOT 毫秒 · 越低越好)", max: 32, ticks: [0, 8, 16, 24, 32], sla: null, area: false },
     };
     const key = state.servingMetric, cfg = mm[key];
     $("#serving-chart-title").textContent = cfg.title;
     const wrap = $("#chart-serving-wrap"); wrap.innerHTML = "";
-    const W = 560, H = 295, pad = { l: 50, r: 22, t: 30, b: 40 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const W = 560, H = 290, pad = { l: 48, r: 92, t: 24, b: 36 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}` });
     const concs = [1, 8, 16, 32];
     const xOf = (c) => pad.l + (concs.indexOf(c) / 3) * cw, yOf = (v) => pad.t + ch - (v / cfg.max) * ch;
+    const fmtVal = (v) => (key === "throughput" ? v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : key === "p99_s" ? `${v.toFixed(2)}s` : `${v.toFixed(1)}ms`);
+
     cfg.ticks.forEach((tv) => {
       const y = yOf(tv);
-      svg.appendChild(svgEl("line", { x1: pad.l, y1: y, x2: W - pad.r, y2: y, stroke: tv === 0 ? "#a1a1aa" : "#eceae2" }));
-      svg.appendChild(svgEl("text", { x: pad.l - 8, y: y + 3.5, "text-anchor": "end", "font-size": 10, fill: "#71717a", "font-family": "JetBrains Mono, monospace" }, String(tv)));
+      svg.appendChild(svgEl("line", { x1: pad.l, y1: y, x2: W - pad.r, y2: y, stroke: tv === 0 ? "rgba(15,23,42,0.24)" : "rgba(15,23,42,0.07)", "stroke-width": tv === 0 ? 1 : 0.85 }));
+      svg.appendChild(svgEl("text", { x: pad.l - 8, y: y + 3.4, "text-anchor": "end", "font-size": 9.8, fill: "#667085", "font-family": CHART_MONO }, String(tv)));
     });
-    concs.forEach((c) => svg.appendChild(svgEl("text", { x: xOf(c), y: H - 14, "text-anchor": "middle", "font-size": 11, fill: "#3f3f46" }, `${c} 人`)));
+    concs.forEach((c) => svg.appendChild(svgEl("text", { x: xOf(c), y: H - 12, "text-anchor": "middle", "font-size": 10.6, fill: "#475569", "font-family": CHART_FONT }, `${c} 人`)));
+
     if (cfg.sla !== null) {
       const sy = yOf(cfg.sla);
-      svg.appendChild(svgEl("line", { x1: pad.l, y1: sy, x2: W - pad.r, y2: sy, stroke: "#b45309", "stroke-width": 1.4, "stroke-dasharray": "6 4" }));
-      svg.appendChild(svgEl("text", { x: W - pad.r - 4, y: sy - 5, "text-anchor": "end", "font-size": 10, "font-weight": 700, fill: "#b45309" }, "2.0 秒流畅红线 (SLA)"));
+      svg.appendChild(svgEl("line", { x1: pad.l, y1: sy, x2: W - pad.r, y2: sy, stroke: "#b45309", "stroke-width": 1.25, "stroke-dasharray": "5 3" }));
+      svg.appendChild(svgEl("rect", { x: pad.l + 6, y: sy - 16, width: 112, height: 14, rx: 2, fill: "#ffffff" }));
+      svg.appendChild(svgEl("text", { x: pad.l + 10, y: sy - 5.5, "font-size": 9.5, "font-weight": 600, fill: "#b45309", "font-family": CHART_FONT }, "2.0s 流畅线 (SLA)"));
     }
-    const sdefs = [{ code: "vLLM FP8", label: "瘦身高速版 (FP8)", color: "#047857" }, { code: "vLLM BF16", label: "原精度加速版 (BF16)", color: "#1e4388" }, { code: "Transformers BF16", label: "默认方式", color: "#b91c1c" }];
-    sdefs.forEach((sd, i) => { svg.appendChild(svgEl("rect", { x: pad.l + i * 162, y: 7, width: 12, height: 3.5, rx: 2, fill: sd.color })); svg.appendChild(svgEl("text", { x: pad.l + i * 162 + 17, y: 12.5, "font-size": 10.5, "font-weight": 600, fill: "#3f3f46" }, sd.label)); });
+
+    const sdefs = [
+      { code: "vLLM BF16", short: "vLLM BF16", label: "原精度加速版 (BF16)", color: "#64748b", width: 1.5, focal: false },
+      { code: "vLLM FP8", short: "vLLM FP8", label: "瘦身高速版 (FP8)", color: "#1e4388", width: 2.15, focal: true },
+    ];
+    const endLabels = [];
     for (const sd of sdefs) {
       const pts = state.bench.serving.filter((r) => r.code === sd.code).sort((a, b) => a.concurrency - b.concurrency);
-      if (pts.length > 1) svg.appendChild(svgEl("path", { d: pts.map((p, i) => `${i === 0 ? "M" : "L"} ${xOf(p.concurrency).toFixed(1)} ${yOf(p[key]).toFixed(1)}`).join(" "), fill: "none", stroke: sd.color, "stroke-width": 2.6, "stroke-linecap": "round" }));
+      if (pts.length > 1) {
+        const polyPts = pts.map((p) => `${xOf(p.concurrency).toFixed(1)},${yOf(p[key]).toFixed(1)}`).join(" ");
+        if (sd.focal && cfg.area) {
+          svg.appendChild(svgEl("polygon", { points: `${xOf(pts[0].concurrency).toFixed(1)},${yOf(0).toFixed(1)} ${polyPts} ${xOf(pts[pts.length - 1].concurrency).toFixed(1)},${yOf(0).toFixed(1)}`, fill: "rgba(30, 67, 136, 0.075)" }));
+        }
+        svg.appendChild(svgEl("polyline", { points: polyPts, fill: "none", stroke: sd.color, "stroke-width": sd.width, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      }
       pts.forEach((p) => {
         const cx = xOf(p.concurrency), cy = yOf(p[key]);
-        const dot = svgEl("circle", { cx, cy, r: 5, fill: "#fff", stroke: sd.color, "stroke-width": 2.4, style: "cursor:pointer;" });
-        dot.onmouseenter = (e) => showTooltip(e, `<strong>${esc(sd.label)}</strong>（${p.concurrency} 人）<br/>总速度：${p.throughput.toFixed(1)} tok/s · P99：${p.p99_s.toFixed(2)}s`);
-        dot.onmousemove = moveTooltip; dot.onmouseleave = hideTooltip;
-        svg.appendChild(dot);
-        if (p.concurrency === 32 || (sd.code === "Transformers BF16" && p.concurrency === 1)) {
-          const vStr = key === "throughput" ? `${p[key].toFixed(0)}` : `${p[key].toFixed(key === "p99_s" ? 2 : 1)}${key === "p99_s" ? "s" : ""}`;
-          svg.appendChild(svgEl("text", { x: cx + (p.concurrency === 1 ? 8 : -2), y: cy + (key === "ttft_ms" && sd.code === "vLLM FP8" ? 15 : -9), "text-anchor": p.concurrency === 1 ? "start" : "end", "font-size": 10, "font-weight": 700, fill: sd.color, "font-family": "JetBrains Mono, monospace" }, vStr));
+        if (sd.focal) {
+          svg.appendChild(svgEl("circle", { cx, cy, r: 3.6, fill: sd.color, stroke: "#ffffff", "stroke-width": 1.2 }));
         }
+        const hit = svgEl("circle", { cx, cy, r: 9.5, fill: "transparent", style: "cursor:pointer;" });
+        hit.onmouseenter = (e) => showTooltip(e, `<strong>${esc(sd.label)}</strong>（${p.concurrency} 人）<br/>总速度：${p.throughput.toFixed(1)} tok/s · 首字：${p.ttft_ms.toFixed(1)} ms<br/>每字：${p.tpot_ms.toFixed(1)} ms · P99：${p.p99_s.toFixed(2)}s`);
+        hit.onmousemove = moveTooltip; hit.onmouseleave = hideTooltip;
+        svg.appendChild(hit);
       });
+      const last = pts[pts.length - 1];
+      if (last) endLabels.push({ y: yOf(last[key]), val: fmtVal(last[key]), sd });
+    }
+    // Separate direct right-end labels vertically when values sit close together (e.g. TTFT)
+    endLabels.sort((a, b) => a.y - b.y);
+    if (endLabels.length === 2 && endLabels[1].y - endLabels[0].y < 28) {
+      const mid = (endLabels[0].y + endLabels[1].y) / 2;
+      endLabels[0].y = Math.max(pad.t + 6, mid - 15);
+      endLabels[1].y = Math.min(pad.t + ch - 10, mid + 15);
+    }
+    const lx = xOf(32) + 9;
+    endLabels.forEach((el) => {
+      svg.appendChild(svgEl("text", { x: lx, y: el.y, "font-size": 10.6, "font-weight": el.sd.focal ? 700 : 600, fill: el.sd.color, "font-family": CHART_MONO }, el.val));
+      svg.appendChild(svgEl("text", { x: lx, y: el.y + 12, "font-size": 9.4, fill: el.sd.focal ? "#334155" : "#667085", "font-family": CHART_FONT }, el.sd.short));
+    });
+
+    // Baseline 1-concurrency Transformers marker with halo-masked non-overlapping label
+    const basePt = state.bench.serving.find((r) => r.code === "Transformers BF16");
+    if (basePt) {
+      const bx = xOf(basePt.concurrency), by = yOf(basePt[key]);
+      const baseText = `默认 ${fmtVal(basePt[key])}`;
+      const placeAbove = key === "throughput" ? false : true;
+      const ty = key === "throughput" ? pad.t + 10 : Math.max(pad.t + 8, by - 9);
+      const tx = key === "throughput" ? pad.l + 8 : bx + 8;
+      if (key === "throughput") {
+        // Subtle dashed leader up to avoid colliding with dense origin lines
+        svg.appendChild(svgEl("circle", { cx: bx, cy: by, r: 3.4, fill: "#ffffff", stroke: "#64748b", "stroke-width": 1.6 }));
+        svg.appendChild(svgEl("circle", { cx: tx + 3, cy: ty - 3.5, r: 3, fill: "#ffffff", stroke: "#64748b", "stroke-width": 1.4 }));
+        svg.appendChild(svgEl("text", { x: tx + 10, y: ty, "font-size": 9.4, fill: "#667085", "font-family": CHART_FONT }, `默认方式 (1 人)：${fmtVal(basePt[key])} tok/s`));
+      } else {
+        svg.appendChild(svgEl("circle", { cx: bx, cy: by, r: 3.6, fill: "#ffffff", stroke: "#b91c1c", "stroke-width": 1.7 }));
+        svg.appendChild(svgEl("rect", { x: tx - 2, y: (placeAbove ? ty : by + 13) - 10, width: baseText.length * 6.5 + 10, height: 13, rx: 2, fill: "#ffffff" }));
+        svg.appendChild(svgEl("text", { x: tx, y: placeAbove ? ty : by + 13, "font-size": 9.4, "font-weight": 600, fill: "#b91c1c", "font-family": CHART_FONT }, baseText));
+      }
+      const bHit = svgEl("circle", { cx: bx, cy: by, r: 10, fill: "transparent", style: "cursor:pointer;" });
+      bHit.onmouseenter = (e) => showTooltip(e, `<strong>默认方式 (Transformers BF16 · 1 人)</strong><br/>总速度：${basePt.throughput.toFixed(1)} tok/s · P99：${basePt.p99_s.toFixed(2)}s`);
+      bHit.onmousemove = moveTooltip; bHit.onmouseleave = hideTooltip;
+      svg.appendChild(bHit);
     }
     wrap.appendChild(svg);
   }
@@ -3137,14 +3290,34 @@
     $("#sim-retry-toggle").onchange = runSciErcAgent;
     $("#topk-select").onchange = runSciErcAgent;
     $("#corpus-select").onchange = runSciErcAgent;
+    const kgScopeSeg = $("#kg-scope-seg");
+    if (kgScopeSeg) {
+      kgScopeSeg.onclick = (e) => {
+        const b = e.target.closest("[data-kgscope]");
+        if (!b) return;
+        const next = b.dataset.kgscope === "focus" ? "focus" : "all";
+        if (next === state.graphScope) return;
+        state.graphScope = next;
+        state.activeRelFilter = "ALL";
+        state.selectedTripleId = null;
+        state.selectedNode = null;
+        state.selectedPathEdgeIds = null;
+        $$("#kg-scope-seg .mini-seg-btn").forEach((x) => x.classList.toggle("active", x.dataset.kgscope === next));
+        if (state.kgPayload) {
+          renderRelFilterBar(getScopedGraphContext().triples);
+          renderTripleCards();
+          buildAndRenderGraph();
+        }
+      };
+    }
     $("#layout-force").onclick = () => { state.graphLayout = "force"; $("#layout-force").classList.add("active"); $("#layout-layered").classList.remove("active"); buildAndRenderGraph(); };
     $("#layout-layered").onclick = () => { state.graphLayout = "layered"; $("#layout-layered").classList.add("active"); $("#layout-force").classList.remove("active"); buildAndRenderGraph(); };
-    $("#lang-zh").onclick = () => { state.graphLang = "zh"; $("#lang-zh").classList.add("active"); $("#lang-en").classList.remove("active"); if (state.kgPayload) { renderRelFilterBar(state.kgPayload.triples); renderTripleCards(); buildAndRenderGraph(); } };
-    $("#lang-en").onclick = () => { state.graphLang = "en"; $("#lang-en").classList.add("active"); $("#lang-zh").classList.remove("active"); if (state.kgPayload) { renderRelFilterBar(state.kgPayload.triples); renderTripleCards(); buildAndRenderGraph(); } };
+    $("#lang-zh").onclick = () => { state.graphLang = "zh"; $("#lang-zh").classList.add("active"); $("#lang-en").classList.remove("active"); if (state.kgPayload) { renderRelFilterBar(getScopedGraphContext().triples); renderTripleCards(); buildAndRenderGraph(); } };
+    $("#lang-en").onclick = () => { state.graphLang = "en"; $("#lang-en").classList.add("active"); $("#lang-zh").classList.remove("active"); if (state.kgPayload) { renderRelFilterBar(getScopedGraphContext().triples); renderTripleCards(); buildAndRenderGraph(); } };
     $("#kg-zoom-in").onclick = () => zoomKg(1.18);
     $("#kg-zoom-out").onclick = () => zoomKg(0.84);
     $("#kg-reset").onclick = fitKgToView;
-    $("#kg-export-svg").onclick = () => { const c = $("#kg-svg").cloneNode(true); c.setAttribute("xmlns", SVG_NS); c.insertBefore(svgEl("rect", { width: KG_W, height: KG_H, fill: "#fdfdfb" }), c.firstChild); downloadBlob(c.outerHTML, "scigraph-kg.svg", "image/svg+xml;charset=utf-8"); };
+    $("#kg-export-svg").onclick = () => { const c = $("#kg-svg").cloneNode(true); c.setAttribute("xmlns", SVG_NS); downloadBlob(c.outerHTML, "scigraph-kg.svg", "image/svg+xml;charset=utf-8"); };
     $("#kg-export-json").onclick = () => state.kgPayload && downloadBlob(JSON.stringify(state.kgPayload, null, 2), "scigraph-kg.json", "application/json;charset=utf-8");
     initKgPanZoom();
 
@@ -3161,8 +3334,18 @@
     $("#btn-sim-halluc").onclick = () => runExtract(true);
     $("#btn-copy-json").onclick = (e) => { e.preventDefault(); e.stopPropagation(); copyText(state.lastExtractJson, "已复制 JSON"); };
 
-    // Tech perspective
+    // Tech perspective & interactive SVG architecture nodes
     $("#perspective-switcher").onclick = (e) => { const b = e.target.closest(".seg-btn"); if (b) renderPerspective(b.dataset.role); };
+    const archFlowEl = $("#arch-flow");
+    if (archFlowEl) {
+      archFlowEl.onclick = (e) => { const g = e.target.closest("[data-role-jump]"); if (g) renderPerspective(g.dataset.roleJump); };
+      archFlowEl.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          const g = e.target.closest("[data-role-jump]");
+          if (g) { e.preventDefault(); renderPerspective(g.dataset.roleJump); }
+        }
+      };
+    }
 
     // Guide quick actions
     const guideCfgBtn = $("#guide-open-config");

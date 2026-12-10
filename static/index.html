@@ -407,6 +407,10 @@
               <span class="panel-sub" id="graph-stats-sub">拖动方块 · 滚轮缩放 · 点击连线核对出处</span>
             </div>
             <div class="graph-tools">
+              <div class="mini-seg" id="kg-scope-seg" title="查看全部入选论文，或仅聚焦当前阅读论文及其 1 跳关联概念">
+                <button class="mini-seg-btn active" id="kg-scope-all" data-kgscope="all" type="button">全部</button>
+                <button class="mini-seg-btn" id="kg-scope-focus" data-kgscope="focus" type="button">当前篇</button>
+              </div>
               <div class="mini-seg">
                 <button class="mini-seg-btn active" id="layout-force" type="button">网状</button>
                 <button class="mini-seg-btn" id="layout-layered" type="button">从左到右</button>
@@ -545,34 +549,86 @@
           </div>
         </div>
         <p class="section-desc" id="perspective-subtitle" style="margin-bottom:14px;"></p>
-        <div class="arch-flow" id="arch-flow">
-          <div class="arch-node focus" data-stage="0">
-            <div class="arch-step mono">底层专家 · 更准</div>
-            <div class="arch-title">LoRA 专项微调 7B</div>
-            <div class="arch-meta">ACL SciERC 3,219 题训练<br/>严格去重隔离 974 题测试</div>
-            <div class="arch-metric mono">Macro-F1 36.7% → 82.5%</div>
-          </div>
-          <div class="arch-arrow">→</div>
-          <div class="arch-node focus" data-stage="1">
-            <div class="arch-step mono">推理引擎 · 更快</div>
-            <div class="arch-title">权重合并 + vLLM FP8</div>
-            <div class="arch-meta">消除未合并 LoRA 1.97× 开销<br/>8 位压缩释放 11.84 GiB 缓存</div>
-            <div class="arch-metric mono">2,380.8 tok/s · 省 43% 显存</div>
-          </div>
-          <div class="arch-arrow">→</div>
-          <div class="arch-node focus" data-stage="2">
-            <div class="arch-step mono">智能体 · 更稳</div>
-            <div class="arch-title">LangGraph 防幻觉自检</div>
-            <div class="arch-meta">BM25 检索 + 3 道原文核查<br/>发现改词自动精准返工重写</div>
-            <div class="arch-metric mono">不改词率 99.90%</div>
-          </div>
-          <div class="arch-arrow">→</div>
-          <div class="arch-node focus" data-stage="3">
-            <div class="arch-step mono">上层应用 · 好用</div>
-            <div class="arch-title">阅读 · 综述 · 创新挖掘</div>
-            <div class="arch-meta">PDF/arXiv + 横向对比 + RAG<br/>Related Work + 开题提案</div>
-            <div class="arch-metric mono">0 显卡可切在线 API</div>
-          </div>
+        <div class="arch-svg-wrap" id="arch-flow">
+          <svg class="arch-svg" viewBox="0 0 1180 224" role="img" aria-label="SciGraph 大小模型协同架构图：LoRA 微调与 vLLM FP8 推理、LangGraph 检索与三道复查（含失败回环重试）、科研工作台输出">
+            <defs>
+              <marker id="arch-arr" viewBox="0 0 10 10" refX="8.4" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto">
+                <path d="M 0 1.4 L 9 5 L 0 8.6 z" fill="#475569"/>
+              </marker>
+              <marker id="arch-arr-ret" viewBox="0 0 10 10" refX="8.4" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto">
+                <path d="M 0 1.4 L 9 5 L 0 8.6 z" fill="#b45309"/>
+              </marker>
+            </defs>
+
+            <!-- Dashed trust / runtime boundaries with masked top labels -->
+            <rect x="8" y="20" width="524" height="148" rx="8" fill="rgba(243, 245, 248, 0.58)" stroke="#c8cfdb" stroke-width="1" stroke-dasharray="5,4"/>
+            <rect x="22" y="11" width="218" height="18" fill="#ffffff"/>
+            <text x="30" y="24" font-size="10.6" font-weight="600" fill="#667085" class="svg-mono">01 · 模型微调与高速推理（RTX 4090）</text>
+
+            <rect x="562" y="20" width="332" height="148" rx="8" fill="rgba(243, 245, 248, 0.58)" stroke="#c8cfdb" stroke-width="1" stroke-dasharray="5,4"/>
+            <rect x="576" y="11" width="198" height="18" fill="#ffffff"/>
+            <text x="584" y="24" font-size="10.6" font-weight="600" fill="#667085" class="svg-mono">02 · 防幻觉自检编排（LangGraph）</text>
+
+            <rect x="924" y="20" width="248" height="148" rx="8" fill="rgba(243, 245, 248, 0.58)" stroke="#c8cfdb" stroke-width="1" stroke-dasharray="5,4"/>
+            <rect x="938" y="11" width="136" height="18" fill="#ffffff"/>
+            <text x="946" y="24" font-size="10.6" font-weight="600" fill="#667085" class="svg-mono">03 · 科研工作台输出</text>
+
+            <!-- Orthogonal connectors behind nodes -->
+            <line x1="248" y1="98" x2="284" y2="98" stroke="#475569" stroke-width="1.3" marker-end="url(#arch-arr)"/>
+            <line x1="512" y1="98" x2="580" y2="98" stroke="#475569" stroke-width="1.3" marker-end="url(#arch-arr)"/>
+            <line x1="722" y1="98" x2="750" y2="98" stroke="#475569" stroke-width="1.3" marker-end="url(#arch-arr)"/>
+            <line x1="874" y1="98" x2="942" y2="98" stroke="#475569" stroke-width="1.3" marker-end="url(#arch-arr)"/>
+
+            <!-- Selective Reflection Retry dashed rounded-orthogonal return loop (r=8) -->
+            <path d="M 813,146 V 188 Q 813,196 805,196 H 407 Q 399,196 399,188 V 149" fill="none" stroke="#b45309" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arch-arr-ret)"/>
+            <rect x="488" y="185" width="236" height="21" rx="4" fill="#ffffff"/>
+            <text x="606" y="199" text-anchor="middle" font-size="10.8" font-weight="600" fill="#b45309">校验未通过 → 仅退回异常句重写（1 轮）</text>
+
+            <!-- Stage 0: LoRA SFT -->
+            <g class="arch-node focus" data-stage="0" data-role-jump="algo" tabindex="0" role="button" aria-label="查看模型训练视角">
+              <rect x="26" y="50" width="222" height="96" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+              <text x="42" y="72" font-size="10.2" font-weight="600" fill="#667085" class="svg-mono">SFT · 更准</text>
+              <text x="42" y="93" font-size="14" font-weight="700" fill="#0f172a">LoRA 专项微调 7B</text>
+              <text x="42" y="112" font-size="11" fill="#667085">SciERC 3,219 题 / 974 隔离测试</text>
+              <text x="42" y="132" font-size="10.8" font-weight="700" fill="#1e4388" class="svg-mono">Macro-F1 36.7% → 82.5%</text>
+            </g>
+
+            <!-- Stage 1: Focal vLLM FP8 -->
+            <g class="arch-node focus" data-stage="1" data-role-jump="infra" tabindex="0" role="button" aria-label="查看推理加速视角">
+              <rect x="286" y="50" width="226" height="96" rx="6" fill="rgba(30, 67, 136, 0.082)" stroke="#1e4388" stroke-width="1.55"/>
+              <text x="302" y="72" font-size="10.2" font-weight="700" fill="#1e4388" class="svg-mono">SERVING · 更快</text>
+              <text x="302" y="93" font-size="14" font-weight="700" fill="#0f172a">权重合并 + vLLM FP8</text>
+              <text x="302" y="112" font-size="11" fill="#364152">消除外挂 1.97× · 释放 11.84 GiB</text>
+              <text x="302" y="132" font-size="10.8" font-weight="700" fill="#047857" class="svg-mono">2,380.8 tok/s · 省 43% 显存</text>
+            </g>
+
+            <!-- Stage 2a: Retrieve -->
+            <g class="arch-node focus" data-stage="2" data-role-jump="agent" tabindex="0" role="button" aria-label="查看智能体视角">
+              <rect x="582" y="50" width="140" height="96" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+              <text x="596" y="72" font-size="10" font-weight="600" fill="#667085" class="svg-mono">RETRIEVE</text>
+              <text x="596" y="93" font-size="13.4" font-weight="700" fill="#0f172a">BM25 检索引导</text>
+              <text x="596" y="112" font-size="10.8" fill="#667085">双语定位原文句</text>
+              <text x="596" y="132" font-size="10.5" fill="#475569" class="svg-mono">Top-K 证据绑定</text>
+            </g>
+
+            <!-- Stage 2b: Focal 3-Gate Verify -->
+            <g class="arch-node focus" data-stage="2" data-role-jump="agent" tabindex="0" role="button" aria-label="查看智能体防幻觉复查视角">
+              <rect x="752" y="50" width="122" height="96" rx="6" fill="rgba(4, 120, 87, 0.075)" stroke="#047857" stroke-width="1.55"/>
+              <text x="766" y="72" font-size="10" font-weight="700" fill="#047857" class="svg-mono">VERIFY</text>
+              <text x="766" y="93" font-size="13.4" font-weight="700" fill="#0f172a">三道复查</text>
+              <text x="766" y="112" font-size="10.8" fill="#364152">格式 / 枚举 / 原文</text>
+              <text x="766" y="132" font-size="10.6" font-weight="700" fill="#047857" class="svg-mono">99.90% 保真</text>
+            </g>
+
+            <!-- Stage 3: Workspace Output -->
+            <g class="arch-node focus" data-stage="3" data-role-jump="overview" tabindex="0" role="button" aria-label="查看一图看懂总览视角">
+              <rect x="944" y="50" width="210" height="96" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+              <text x="960" y="72" font-size="10.2" font-weight="600" fill="#667085" class="svg-mono">WORKSPACE</text>
+              <text x="960" y="93" font-size="14" font-weight="700" fill="#0f172a">阅读 · 综述 · 创新挖掘</text>
+              <text x="960" y="112" font-size="11" fill="#667085">速读 / 对比 / 图谱 / PPT 大纲</text>
+              <text x="960" y="132" font-size="10.6" fill="#475569" class="svg-mono">零显卡可接在线模型 API</text>
+            </g>
+          </svg>
         </div>
         <ul class="highlight-list" id="perspective-highlights"></ul>
       </div>

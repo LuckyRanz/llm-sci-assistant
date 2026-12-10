@@ -1350,9 +1350,7 @@ input[type="text"]:focus, input[type="password"]:focus, textarea:focus, select:f
   min-height: 455px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background-color: #fdfdfb;
-  background-image: radial-gradient(#ddd9cc 1px, transparent 1px);
-  background-size: 18px 18px;
+  background-color: #f8fafc;
   overflow: hidden;
   user-select: none;
 }
@@ -6249,6 +6247,81 @@ html, body {
 
 .guide-key-item:last-child {
   grid-column: 1 / -1;
+}
+
+/* D1 Editorial Blueprint SVG Architecture & Charts */
+.arch-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+}
+
+.arch-svg {
+  width: 100%;
+  min-width: 720px;
+  height: auto;
+  display: block;
+  font-family: var(--font-sans);
+}
+
+.arch-svg .svg-mono {
+  font-family: var(--font-mono), var(--font-sans);
+}
+
+.arch-svg g.arch-node {
+  background: none;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+  opacity: 0.34;
+  cursor: pointer;
+  transition: opacity 0.2s var(--ease-out);
+}
+
+.arch-svg g.arch-node.focus {
+  opacity: 1;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+.arch-svg g.arch-node:hover {
+  opacity: 1;
+  transform: none;
+}
+
+.vram-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  font-family: var(--font-sans);
+  margin-bottom: 12px;
+}
+
+.vram-summary-box {
+  background: var(--primary-bg);
+  border: 1px solid var(--primary-border);
+  color: var(--ink);
+  font-size: 12.6px;
+  line-height: 1.65;
+}
+
+.vram-summary-box strong {
+  color: var(--primary-hover);
+}
+
+.kg-edge {
+  cursor: pointer;
+  transition: opacity 0.16s var(--ease-out);
+}
+
+.kg-node {
+  cursor: grab;
+  transition: opacity 0.16s var(--ease-out);
+}
+
+.kg-node:active {
+  cursor: grabbing;
 }
 
 /* Quiet footer tucked at bottom of center stage */
