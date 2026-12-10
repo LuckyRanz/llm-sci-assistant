@@ -595,7 +595,7 @@
     const pointer = { x: -9999, y: -9999, active: false };
     const palettes = [
       { rgb: "100, 116, 139", alpha: 0.44, weight: 0.62, accent: false },
-      { rgb: "29, 78, 216", alpha: 0.56, weight: 0.24, accent: true },
+      { rgb: "30, 67, 136", alpha: 0.56, weight: 0.24, accent: true },
       { rgb: "4, 120, 87", alpha: 0.52, weight: 0.14, accent: true },
     ];
 
@@ -717,7 +717,7 @@
           const dSq = dx * dx + dy * dy;
           if (dSq < ptrDistSq) {
             const fade = 1 - Math.sqrt(dSq) / ptrDist;
-            ctx.strokeStyle = `rgba(29, 78, 216, ${(fade * 0.36).toFixed(3)})`;
+            ctx.strokeStyle = `rgba(30, 67, 136, ${(fade * 0.36).toFixed(3)})`;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(pointer.x, pointer.y);
@@ -1184,6 +1184,7 @@
 
     updateHomePlaceholder();
     renderAgentScope();
+    if (!state.chatMessages.length) renderChatThread();
     const visibleItems = state.papers
       .map((p, i) => ({ p, i }))
       .filter(({ p }) => state.homeCategory === "ALL" || paperCat.get(p.id) === state.homeCategory);
@@ -1348,7 +1349,7 @@
       .map(
         (tr) => `
       <span class="rc-triple-chip">
-        <strong style="color:#1e40af;">${esc(tr.head)}</strong>
+        <strong style="color:#1e4388;">${esc(tr.head)}</strong>
         ${relBadgeHtml(tr.relation, "zh")}
         <strong style="color:#047857;">${esc(tr.tail)}</strong>
       </span>`
@@ -1808,7 +1809,7 @@
         const lim = (p.limitations || []).slice(0, 2).map((l) => `• ${esc(l)}`).join("<br/>");
         return `
         <tr>
-          <td class="mono" style="font-weight:700;color:#1e40af;">[${i + 1}]</td>
+          <td class="mono" style="font-weight:700;color:#1e4388;">[${i + 1}]</td>
           <td>
             <div style="font-weight:700;color:#18181b;">${esc(p.title_zh || p.title)}</div>
             <div class="mono muted-text" style="font-size:11px;margin-top:2px;">${esc(formatVenueYear(p.venue, p.year))}</div>
@@ -1909,7 +1910,7 @@
           (ev) => `
         <div class="ev-card" data-cite="${ev.cite}">
           <div class="ev-head">
-            <span><strong style="color:#1e40af;">[${ev.cite}]</strong> ${esc(ev.section)} · ${esc(ev.year)}</span>
+            <span><strong style="color:#1e4388;">[${ev.cite}]</strong> ${esc(ev.section)} · ${esc(ev.year)}</span>
             <span class="mono">相关度 ${Math.round(ev.relevance_pct)}%</span>
           </div>
           <div style="font-weight:600;color:#18181b;font-size:11.6px;margin-bottom:3px;">${esc(ev.title_zh)}</div>
@@ -2245,7 +2246,7 @@
         (d) => `
       <div class="doc-card" id="kg-doc-${d.index}">
         <div class="doc-head">
-          <span class="mono"><strong style="color:#1e40af;">[${d.index + 1}]</strong> ${esc(d.doc_id)} · ${esc(d.source)}</span>
+          <span class="mono"><strong style="color:#1e4388;">[${d.index + 1}]</strong> ${esc(d.doc_id)} · ${esc(d.source)}</span>
         </div>
         <div class="doc-sent">${highlightSentenceHtml(d.clean, d.head_span, d.tail_span)}</div>
       </div>`
@@ -2605,7 +2606,7 @@
     const maxDeg = Math.max(...nodes.map((n) => n.degree), 1);
     for (const nd of nodes) {
       const isHub = nd.degree >= 2 && nd.degree === maxDeg;
-      const stroke = isHub ? "#1e40af" : nd.inDeg === 0 ? "#3b82f6" : nd.outDeg === 0 ? "#047857" : "#475569";
+      const stroke = isHub ? "#1e4388" : nd.inDeg === 0 ? "#3b82f6" : nd.outDeg === 0 ? "#047857" : "#475569";
       const g = svgEl("g", { class: "kg-node", transform: `translate(${nd.x.toFixed(1)}, ${nd.y.toFixed(1)})` });
       g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2 + 2, width: nd.w, height: nd.h, rx: 9, fill: "rgba(24,24,27,0.06)" }));
       g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2, width: nd.w, height: nd.h, rx: 9, fill: isHub ? "#eff6ff" : "#fff", stroke, "stroke-width": isHub ? 2 : 1.4 }));
@@ -2781,7 +2782,7 @@
 
   // ==================== VIEW 5: TECH & BENCHMARKS ====================
   const ACC_SERIES = [
-    { key: "macro_f1", label: "7类综合分 (Macro-F1)", color: "#1e40af" },
+    { key: "macro_f1", label: "7类综合分 (Macro-F1)", color: "#1e4388" },
     { key: "strict_e2e", label: "三项全对 (Strict E2E)", color: "#047857" },
     { key: "relation_acc", label: "关系猜对率 (Acc)", color: "#6d28d9" },
     { key: "entity_exact", label: "不改词率 (Entity Exact)", color: "#0e7490" },
@@ -2869,7 +2870,7 @@
         svg.appendChild(rect);
         if (active.length <= 3) svg.appendChild(svgEl("text", { x: bx + bw / 2, y: by - 4, "text-anchor": "middle", "font-size": 9, "font-weight": 600, fill: "#3f3f46", "font-family": "JetBrains Mono, monospace" }, v.toFixed(1)));
       });
-      svg.appendChild(svgEl("text", { x: pad.l + gi * gw + gw / 2, y: H - 14, "text-anchor": "middle", "font-size": 11.2, "font-weight": r.id === "vllm_fp8" ? 700 : 500, fill: r.id === "vllm_fp8" ? "#1e40af" : "#3f3f46" }, r.short));
+      svg.appendChild(svgEl("text", { x: pad.l + gi * gw + gw / 2, y: H - 14, "text-anchor": "middle", "font-size": 11.2, "font-weight": r.id === "vllm_fp8" ? 700 : 500, fill: r.id === "vllm_fp8" ? "#1e4388" : "#3f3f46" }, r.short));
     });
     wrap.appendChild(svg);
   }
@@ -2926,7 +2927,7 @@
       svg.appendChild(svgEl("line", { x1: pad.l, y1: sy, x2: W - pad.r, y2: sy, stroke: "#b45309", "stroke-width": 1.4, "stroke-dasharray": "6 4" }));
       svg.appendChild(svgEl("text", { x: W - pad.r - 4, y: sy - 5, "text-anchor": "end", "font-size": 10, "font-weight": 700, fill: "#b45309" }, "2.0 秒流畅红线 (SLA)"));
     }
-    const sdefs = [{ code: "vLLM FP8", label: "瘦身高速版 (FP8)", color: "#047857" }, { code: "vLLM BF16", label: "原精度加速版 (BF16)", color: "#1e40af" }, { code: "Transformers BF16", label: "默认方式", color: "#b91c1c" }];
+    const sdefs = [{ code: "vLLM FP8", label: "瘦身高速版 (FP8)", color: "#047857" }, { code: "vLLM BF16", label: "原精度加速版 (BF16)", color: "#1e4388" }, { code: "Transformers BF16", label: "默认方式", color: "#b91c1c" }];
     sdefs.forEach((sd, i) => { svg.appendChild(svgEl("rect", { x: pad.l + i * 162, y: 7, width: 12, height: 3.5, rx: 2, fill: sd.color })); svg.appendChild(svgEl("text", { x: pad.l + i * 162 + 17, y: 12.5, "font-size": 10.5, "font-weight": 600, fill: "#3f3f46" }, sd.label)); });
     for (const sd of sdefs) {
       const pts = state.bench.serving.filter((r) => r.code === sd.code).sort((a, b) => a.concurrency - b.concurrency);
@@ -3081,10 +3082,13 @@
         sendAgentChat();
       }
     };
-    $("#chat-prompts").onclick = (e) => {
-      const b = e.target.closest(".chip");
-      if (b) sendAgentChat(b.dataset.cq, b.dataset.scope || null);
-    };
+    const chatPromptsEl = $("#chat-prompts");
+    if (chatPromptsEl) {
+      chatPromptsEl.onclick = (e) => {
+        const b = e.target.closest(".chip");
+        if (b) sendAgentChat(b.dataset.cq, b.dataset.scope || null);
+      };
+    }
     const scopeRow = $("#dock-scope-row");
     if (scopeRow) {
       scopeRow.onclick = (e) => {
@@ -3330,16 +3334,45 @@
   function renderChatThread() {
     const box = $("#chat-thread");
     if (!box) return;
-    $("#chat-mem-pill").textContent = `会话记忆：${state.chatTurnCount} 轮`;
+    const memPill = $("#chat-mem-pill");
+    if (memPill) {
+      memPill.textContent = state.chatTurnCount > 0 ? `会话记忆 ${state.chatTurnCount} 轮` : "Ctrl+K 随时呼出";
+    }
     if (!state.chatMessages.length) {
+      const p0 = getPaperDisplayLabel(state.papers[0], 14);
+      const p1 = getPaperDisplayLabel(state.papers[1], 14);
+      const compareLabel = state.papers.length >= 2 ? `对比 ${p0} 和 ${p1} 的方法与局限` : "总结当前论文的核心方法与局限";
+      const comparePrompt = state.papers.length >= 2 ? "对比一下第 1 篇和第 2 篇的方法与局限" : "请帮我总结这篇论文的核心方法、实验结果与主要局限";
+      const prompts = [
+        { label: compareLabel, q: comparePrompt, scope: state.papers.length >= 2 ? "selected" : "current" },
+        { label: "梳理已选论文的共性不足与创新点", q: "先查这些论文的局限性，再帮我挖开题创新点", scope: "selected" },
+        { label: "去 arXiv 补搜 3 篇最新相关论文", q: "帮我联网去 arXiv 补搜 3 篇最新相关论文", scope: "selected" },
+        { label: "生成一份组会精读 PPT 大纲", q: "帮我生成一份组会论文精读 PPT 大纲", scope: "selected" },
+      ];
       box.innerHTML = `
-        <div class="chat-msg assistant">
-          <div class="chat-role-meta"><strong>SciGraph Agent</strong><span>· 已挂载 ${state.agentTools.length || 7} 个可调用工具</span></div>
-          <div class="chat-bubble">
-            你好！我会记住我们的多轮对话上下文，并按你的指令自动挑选并串联工具（可点击上方 <strong>「工具箱」</strong> 随时开关联网检索或专家模型）。<br/>
-            试试直接点下方快捷指令，或者连着问我：<em>“对比第 1 篇和第 2 篇” → “刚才那两篇怎么结合发论文？” → “帮我生成一份开题答辩 PPT 大纲”</em>。
+        <div class="a1-empty">
+          <div class="a1-empty-intro">
+            <span class="a1-empty-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="7" r="2.2"/><circle cx="12" cy="18" r="2.2"/><line x1="8.1" y1="7" x2="15.9" y2="7"/><line x1="7.2" y1="8.9" x2="10.9" y2="16.1"/><line x1="16.8" y1="8.9" x2="13.1" y2="16.1"/></svg>
+            </span>
+            <div class="a1-empty-title">基于你的文献提问</div>
+            <p class="a1-empty-desc">回答自动附带编号引用，点击 [1] 可同步跳到对应论文并展开原文依据。</p>
+          </div>
+          <div class="a1-empty-list">
+            ${prompts
+              .map(
+                (item) => `<button class="a1-empty-item" data-empty-q="${esc(item.q)}" data-scope="${esc(item.scope)}" type="button">
+                  <span>${esc(item.label)}</span>
+                  <svg class="a1-empty-arrow" viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </button>`
+              )
+              .join("")}
           </div>
         </div>`;
+      box.onclick = (e) => {
+        const b = e.target.closest("[data-empty-q]");
+        if (b) sendAgentChat(b.dataset.emptyQ, b.dataset.scope || null);
+      };
       return;
     }
 
@@ -3350,16 +3383,18 @@
         if (m.role === "user") {
           return `
           <div class="chat-msg user">
-            <div class="chat-role-meta"><span>你</span></div>
             <div class="chat-bubble">${esc(m.content)}</div>
           </div>`;
         }
         const steps = m.steps || [];
+        const allOk = steps.every((s) => s.ok !== false);
+        const stepLabels = steps.map((s) => esc(s.tool_zh)).join(" · ");
         const traceHtml = steps.length
-          ? `<details class="trace-box" ${mi === state.chatMessages.length - 1 ? "open" : ""}>
-              <summary>
-                <span>思考与工具调用轨迹 · 共 ${steps.length} 步（${steps.map((s) => esc(s.tool_zh)).join(" → ")}）</span>
-                <span class="mono muted-text" style="font-size:10.5px;">${esc(m.ms)} ms ▾</span>
+          ? `<details class="trace-box">
+              <summary title="${stepLabels}">
+                <span class="trace-dot ${allOk ? "" : "warn"}" aria-hidden="true"></span>
+                <span class="trace-summary-text">已完成 ${steps.length} 步调用 · ${stepLabels}</span>
+                <svg class="trace-chev" viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
               </summary>
               <div class="trace-steps">
                 ${steps
@@ -3368,12 +3403,12 @@
                     return `
                   <div class="trace-step ${s.ok ? "" : "fail"}">
                     <div class="trace-step-head">
-                      <span>Step ${s.step} · ${esc(s.tool_zh)} <span class="mono muted-text" style="font-weight:500;">(${esc(s.tool)})</span></span>
+                      <span>${s.step}. ${esc(s.tool_zh)}</span>
                       <span class="mono ${s.ok ? "gate-ok" : "gate-bad"}">${s.ok ? "✓" : "✕"} ${esc(s.ms)} ms</span>
                     </div>
-                    <div class="trace-thought">思考：${esc(s.thought)}</div>
+                    <div class="trace-thought">${esc(s.thought)}</div>
                     ${argStr ? `<div class="trace-args">${esc(argStr.slice(0, 180))}${argStr.length > 180 ? "…" : ""}</div>` : ""}
-                    <div class="trace-obs">结果：${esc(s.summary)}</div>
+                    <div class="trace-obs">${esc(s.summary)}</div>
                   </div>`;
                   })
                   .join("")}
@@ -3383,7 +3418,7 @@
 
         const tripleHtml = m.extracted_triple
           ? `<div class="chat-triple-pill">
-              <strong style="color:#1e40af;">${esc(m.extracted_triple.head)}</strong>
+              <strong style="color:#1e4388;">${esc(m.extracted_triple.head)}</strong>
               ${relBadgeHtml(m.extracted_triple.relation, "both")}
               <strong style="color:#047857;">${esc(m.extracted_triple.tail)}</strong>
               <span class="mono" style="margin-left:auto;font-size:11px;color:${m.extracted_triple.verified ? "#047857" : "#b91c1c"};">
@@ -3429,20 +3464,25 @@
             </div>`
           : "";
 
-        const shortEng = (m.engine_used || "").replace("规划器 (真实工具调用)", "").trim();
+        const evCount = (m.evidences || []).length;
+        const footHtml = evCount
+          ? `<div class="a1-turn-foot">
+              <button class="a1-ev-trigger" data-show-ev="${mi}" type="button">
+                <span>查看 ${evCount} 条原文依据</span>
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            </div>`
+          : "";
+
         return `
         <div class="chat-msg assistant" data-mi="${mi}">
-          <div class="chat-role-meta dock-role-meta">
-            <strong style="flex-shrink:0;">Agent</strong>
-            <span class="mono dock-eng-tag" title="${esc(m.engine_used || "")}">${esc(shortEng)}</span>
-            ${(m.evidences || []).length ? `<button class="text-btn dock-ev-btn" data-show-ev="${mi}" type="button">证据 (${m.evidences.length})</button>` : ""}
-          </div>
           <div class="chat-bubble">
             ${traceHtml}
             <div class="md-body">${renderSimpleMarkdown(m.content, true)}</div>
             ${tripleHtml}
             ${artHtml}
             ${arxivHtml}
+            ${footHtml}
           </div>
         </div>`;
       })
