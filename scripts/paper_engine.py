@@ -452,7 +452,7 @@ def analyze_paper(
         '  "limitations": ["局限性/未解决问题1（结合原文及合理学术分析）", "局限性2"],\n'
         '  "future_work": "后续可改进方向（1句）",\n'
         '  "tags": ["标签1", "标签2", "标签3"],\n'
-        '  "triples": [{"head":"英文或中文概念","relation":"USED-FOR|COMPARE|PART-OF|HYPONYM-OF|FEATURE-OF|CONJUNCTION|EVALUATE-FOR","tail":"目标概念"}]\n'
+        '  "triples": [{"head":"原文英文或中文概念","head_zh":"准确的简短中文术语名（4~12字）","head_desc":"1句大白话中文释义","relation":"USED-FOR|COMPARE|PART-OF|HYPONYM-OF|FEATURE-OF|CONJUNCTION|EVALUATE-FOR","tail":"目标概念","tail_zh":"目标概念的简短中文术语名","tail_desc":"1句大白话中文释义"}]\n'
         '}'
     )
     user_prompt = f"Title: {eff_title}\nAuthors: {authors}\nYear: {year}\nVenue: {venue}\n\nText:\n{excerpt}"
@@ -478,7 +478,12 @@ def analyze_paper(
                     if isinstance(tr, dict):
                         h, r, t = str(tr.get("head", "")).strip(), str(tr.get("relation", "")).strip().upper(), str(tr.get("tail", "")).strip()
                         if h and t and r in VALID_RELS:
-                            good_t.append({"head": h, "relation": r, "tail": t})
+                            item: Dict[str, str] = {"head": h, "relation": r, "tail": t}
+                            for extra_k in ("head_zh", "tail_zh", "head_desc", "tail_desc"):
+                                ev = str(tr.get(extra_k, "")).strip()
+                                if ev:
+                                    item[extra_k] = ev
+                            good_t.append(item)
                 if good_t:
                     base_card["triples"] = good_t[:6]
             base_card["analysis_mode"] = f"llm:{engine_tag}"
@@ -1402,16 +1407,374 @@ def _find_multi_hop_paths(triples: List[Dict[str, Any]], max_paths: int = 4) -> 
     return [item[1] for item in candidates[:max_paths]]
 
 
+# Curated bilingual academic concept glossary (lowercase key -> {zh, desc})
+CONCEPT_GLOSSARY: Dict[str, Dict[str, str]] = {
+    # Pack 1: LLM / AI Infra / Scientific Agent
+    "lora": {
+        "zh": "低秩自适应微调",
+        "desc": "冻结大模型原始权重，在旁路注入两个极小的低秩矩阵训练；上线前可离线合并回主权重，不增加推理延迟。",
+    },
+    "parameter-efficient llm fine-tuning": {
+        "zh": "参数高效大模型微调",
+        "desc": "只训练极少比例的新增或局部参数，以低显存与低存储成本让预训练大模型适配下游任务。",
+    },
+    "low-rank decomposition matrices": {
+        "zh": "低秩分解矩阵",
+        "desc": "用两个维度远小于原权重矩阵的小矩阵乘积（B·A）近似参数更新量 ΔW，大幅压缩可训练参数量。",
+    },
+    "full fine-tuning": {
+        "zh": "全参数微调",
+        "desc": "在下游任务上更新预训练模型的全部权重，表达上限高但显存、算力与多任务存储开销极大。",
+    },
+    "qlora": {
+        "zh": "量化低秩微调",
+        "desc": "将冻结大模型底座量化为 4-bit（NF4）后再挂载全线性层 LoRA 微调，大幅降低单卡训练大模型门槛。",
+    },
+    "low-memory llm fine-tuning": {
+        "zh": "低显存大模型微调",
+        "desc": "结合权重量化、分页优化器与参数高效适配等手段，在单张消费级或常规 GPU 上微调大模型。",
+    },
+    "4-bit normalfloat (nf4)": {
+        "zh": "4-bit 正态浮点量化",
+        "desc": "针对近似零均值正态分布的神经网络权重设计的 4 比特分位数量化格式，信息损失低于常规均匀量化。",
+    },
+    "vllm": {
+        "zh": "大模型推理引擎",
+        "desc": "基于 PagedAttention 与连续批处理构建的高吞吐大语言模型服务系统，显著压低 KV Cache 显存碎片。",
+    },
+    "pagedattention": {
+        "zh": "分页注意力机制",
+        "desc": "借鉴操作系统虚拟内存分页思想，将 KV Cache 切分为非连续显存块并通过页表映射，近乎消除显存浪费。",
+    },
+    "continuous batching": {
+        "zh": "连续批处理",
+        "desc": "按每次迭代动态插入新请求并释放已完成请求，避免传统静态批处理中的算力与显存空等。",
+    },
+    "high-throughput llm serving": {
+        "zh": "高吞吐大模型服务",
+        "desc": "在多用户高并发场景下提升单位时间生成的总 Token 数，同时尽量控制端到端响应延迟。",
+    },
+    "scierc": {
+        "zh": "科研抽取基准集",
+        "desc": "收录 500 篇 AI 顶会论文摘要的信息抽取基准数据集，标注 6 类科研实体、7 类逻辑关系与共指链。",
+    },
+    "7-class relation ontology": {
+        "zh": "七类学术关系本体",
+        "desc": "SciERC 定义的用于、对比、组成、属于、特征、并列与评测 7 类语义关系，用于刻画论文逻辑。",
+    },
+    "scientific relation extraction": {
+        "zh": "科研关系抽取",
+        "desc": "从科技论文文本中自动识别方法、任务、数据集与指标之间的有向或对称学术逻辑关系。",
+    },
+    "scientific knowledge graph construction": {
+        "zh": "科研知识图谱构建",
+        "desc": "将分散在多篇文献中的实体与关系聚合、去重并核验，形成可检索、可溯源的结构化知识网络。",
+    },
+    "paperqa2": {
+        "zh": "科研综合智能体",
+        "desc": "把文献问答拆解为多轮检索、上下文证据重排序与带引用生成的 Agentic RAG 系统，强调低幻觉与矛盾检测。",
+    },
+    "contextual re-ranking": {
+        "zh": "上下文证据重排序",
+        "desc": "在初筛召回片段后，结合具体问题对证据相关度重新打分并提炼摘要（RCS），过滤噪声干扰。",
+    },
+    "citation-grounded literature synthesis": {
+        "zh": "可溯源文献综合",
+        "desc": "跨多篇论文整合结论并强制将关键陈述锚定至具体原文出处，降低综述写作中的虚假引用风险。",
+    },
+    "vanilla single-shot rag": {
+        "zh": "基础单轮 RAG",
+        "desc": "仅执行一次切块检索便直接生成答案的常规检索增强流程，面对复杂跨文献问题易遗漏细节。",
+    },
+    # Pack 2: Time Series & Wind Speed Forecasting
+    "patchtst": {
+        "zh": "分块时序 Transformer",
+        "desc": "将一维时间序列切分为子序列 Patch 作为词元，并采用通道独立共享权重，兼顾局部语义与长窗口效率。",
+    },
+    "long-term time series forecasting": {
+        "zh": "长期时间序列预测",
+        "desc": "基于较长历史观测窗口预测未来多步变化趋势，核心难点在于噪声抑制与长程依赖捕获。",
+    },
+    "subseries patching": {
+        "zh": "子序列分块",
+        "desc": "将相邻多个时间步打包为局部片段词元，既保留波形形态语义，又大幅降低自注意力计算量。",
+    },
+    "point-wise transformer": {
+        "zh": "点级时序 Transformer",
+        "desc": "以单个时间步作为输入词元的早期时序 Transformer，缺乏局部波形语义且长窗口复杂度高。",
+    },
+    "itransformer": {
+        "zh": "倒置注意力 Transformer",
+        "desc": "对调时间轴与变量轴职责：用注意力专门算跨变量物理耦合，用前馈网络提取单变量时间特征。",
+    },
+    "multivariate time series forecasting": {
+        "zh": "多变量时序预测",
+        "desc": "联合多个相关物理或业务变量序列进行未来预测，需要同时刻画时间演化与跨变量交互。",
+    },
+    "variate-level attention": {
+        "zh": "变量级自注意力",
+        "desc": "将每个变量的整段历史序列嵌入为单个 token，直接学习不同变量之间的相关性权重。",
+    },
+    "xlstm": {
+        "zh": "扩展长短期记忆网络",
+        "desc": "引入指数门控与矩阵记忆（sLSTM / mLSTM），缓解传统 LSTM 记忆难改写与无法并行训练的瓶颈。",
+    },
+    "long-range sequence modeling": {
+        "zh": "长距离序列建模",
+        "desc": "在较长上下文或时间跨度内稳定捕获关键依赖关系，同时兼顾较低的推理复杂度。",
+    },
+    "exponential gating": {
+        "zh": "指数门控机制",
+        "desc": "用带归一化稳定项的指数门控替代传统 Sigmoid 门控，使循环记忆对突变与状态切换更敏感。",
+    },
+    "standard lstm": {
+        "zh": "标准长短期记忆网络",
+        "desc": "经典标量记忆循环神经网络，依赖 Sigmoid 输入/遗忘门控制更新，长序列并行能力受限。",
+    },
+    "improved escape algorithm": {
+        "zh": "改进逃逸优化算法",
+        "desc": "引入混沌映射增强种群多样性与全局寻优能力，用于自动搜索信号分解模型的关键超参数。",
+    },
+    "tvf-emd optimization": {
+        "zh": "TVF-EMD 参数优化",
+        "desc": "自动寻优时变滤波经验模态分解的关键参数，避免人工经验调参带来的主观性与局部最优。",
+    },
+    "tvf-emd": {
+        "zh": "时变滤波经验模态分解",
+        "desc": "结合时变滤波器的自适应信号分解方法，将非平稳风速序列拆分为高、中、低频分量以缓解模态混叠。",
+    },
+    "multi-scale wind speed prediction": {
+        "zh": "多尺度风速预测",
+        "desc": "按波动频率拆分风速序列并分尺度建模再叠加重构，降低短时阵风波动下的多步误差累积。",
+    },
+    "heterogeneous xlstm+lstm+elm": {
+        "zh": "分频异构混合模型",
+        "desc": "高频分量交由 xLSTM、中频交由 LSTM、低频趋势交由 ELM 分别预测并重构，兼顾精度与速度。",
+    },
+    "single xlstm baseline": {
+        "zh": "单一 xLSTM 基线",
+        "desc": "不做信号分频分解、直接用单个 xLSTM 拟合原始多频叠加风速序列的对比基线。",
+    },
+    # Pack 3: Hyperspectral Image Compression
+    "pca": {
+        "zh": "主成分分析",
+        "desc": "通过正交线性变换提取方差最大的主分量，常用于去除高光谱相邻波段间的线性光谱冗余。",
+    },
+    "spectral decorrelation": {
+        "zh": "光谱维去相关",
+        "desc": "削弱高光谱图像数百个连续波段间的线性冗余，将主要能量集中到少数通道以便压缩。",
+    },
+    "jpeg2000": {
+        "zh": "JPEG2000 小波编码",
+        "desc": "基于二维离散小波变换与 EBCOT 熵编码的经典静态图像压缩标准，常与 PCA 联用作基线。",
+    },
+    "pca+jpeg2000": {
+        "zh": "PCA 联合 JPEG2000",
+        "desc": "光谱维做 PCA 去相关、空间维用 JPEG2000 编码的高光谱有损压缩经典传统对比基线。",
+    },
+    "hyperspectral image compression": {
+        "zh": "高光谱图像压缩",
+        "desc": "在有限星地带宽与存储条件下压缩包含数百连续波段的遥感图像，并兼顾纹理与光谱保真。",
+    },
+    "ccsds 123.0-b-2": {
+        "zh": "星载高光谱压缩标准",
+        "desc": "航天领域广泛采用的国际蓝皮书标准，支持适配星载 FPGA 的低复杂度无损与近无损压缩。",
+    },
+    "onboard hyperspectral compression": {
+        "zh": "星载在轨高光谱压缩",
+        "desc": "受严格功耗、内存与抗辐照算力限制的卫星端实时高光谱数据压缩任务。",
+    },
+    "adaptive predictive coding": {
+        "zh": "自适应预测编码",
+        "desc": "基于局部空间邻域与相邻波段像素闭环预测当前值，仅对量化残差做轻量熵编码以节省算力。",
+    },
+    "ctcsn": {
+        "zh": "深度压缩感知基线",
+        "desc": "联合学习采样矩阵与深度解码网络的高光谱压缩感知基线，极低码率下易出现一定纹理平滑。",
+    },
+    "sam": {
+        "zh": "光谱角映射指标",
+        "desc": "计算重建像素与真实像素光谱向量的夹角以度量光谱形状失真，数值越小光谱保真度越高。",
+    },
+    "mwc-net": {
+        "zh": "多尺度小波空谱网络",
+        "desc": "结合三分支空谱注意力、多尺度光谱解码、Haar 小波重建与 SSTV 约束的极低码率高光谱压缩网络。",
+    },
+    "haar wavelet reconstruction": {
+        "zh": "Haar 小波分频重建",
+        "desc": "解码端显式分离低频轮廓与三方向高频边缘子带并分别恢复，缓解极低码率压缩后的边缘模糊。",
+    },
+    "sstv regularization": {
+        "zh": "空谱总变分正则化",
+        "desc": "联合约束相邻空间像素与相邻光谱波段梯度的平滑损失项，兼顾抑噪与光谱曲线连续性。",
+    },
+}
+
+# Reusable academic term pieces for offline imported PDFs / arXiv papers (only applied on high token coverage)
+_TERM_PHRASES_ZH: List[Tuple[str, str]] = [
+    ("large language models", "大语言模型"),
+    ("large language model", "大语言模型"),
+    ("language models", "语言模型"),
+    ("language model", "语言模型"),
+    ("retrieval-augmented generation", "检索增强生成"),
+    ("retrieval augmented generation", "检索增强生成"),
+    ("knowledge graph", "知识图谱"),
+    ("relation extraction", "关系抽取"),
+    ("information extraction", "信息抽取"),
+    ("parameter-efficient", "参数高效"),
+    ("fine-tuning", "微调"),
+    ("finetuning", "微调"),
+    ("pre-training", "预训练"),
+    ("pretraining", "预训练"),
+    ("reinforcement learning", "强化学习"),
+    ("contrastive learning", "对比学习"),
+    ("self-supervised learning", "自监督学习"),
+    ("machine translation", "机器翻译"),
+    ("question answering", "问答"),
+    ("literature review", "文献综述"),
+    ("object detection", "目标检测"),
+    ("object tracking", "目标跟踪"),
+    ("semantic segmentation", "语义分割"),
+    ("image compression", "图像压缩"),
+    ("image restoration", "图像复原"),
+    ("super-resolution", "超分辨率"),
+    ("time series forecasting", "时间序列预测"),
+    ("time series", "时间序列"),
+    ("wind speed", "风速"),
+    ("hyperspectral", "高光谱"),
+    ("multispectral", "多光谱"),
+    ("compressed sensing", "压缩感知"),
+    ("attention mechanism", "注意力机制"),
+    ("self-attention", "自注意力"),
+    ("multi-head attention", "多头注意力"),
+    ("neural network", "神经网络"),
+    ("diffusion model", "扩散模型"),
+    ("graph neural network", "图神经网络"),
+    ("state space model", "状态空间模型"),
+    ("chain-of-thought", "思维链"),
+    ("hallucination mitigation", "幻觉缓解"),
+    ("hallucination detection", "幻觉检测"),
+    ("speculative decoding", "投机解码"),
+    ("kv cache", "KV 缓存"),
+    ("quantization", "量化"),
+    ("distillation", "知识蒸馏"),
+    ("pruning", "剪枝"),
+    ("reasoning", "推理"),
+    ("inference", "推理"),
+    ("serving", "推理服务"),
+    ("alignment", "对齐"),
+    ("benchmark", "评测基准"),
+    ("dataset", "数据集"),
+    ("multimodal", "多模态"),
+    ("multi-scale", "多尺度"),
+    ("multi-agent", "多智能体"),
+    ("agentic", "智能体"),
+    ("agent", "智能体"),
+    ("wavelet", "小波"),
+    ("transformer", "Transformer"),
+    ("llm", "大模型"),
+    ("llms", "大模型"),
+    ("rag", "RAG"),
+    ("forecasting", "预测"),
+    ("prediction", "预测"),
+    ("optimization", "优化"),
+    ("reconstruction", "重建"),
+    ("compression", "压缩"),
+    ("retrieval", "检索"),
+    ("synthesis", "综合"),
+    ("evaluation", "评测"),
+    ("regularization", "正则化"),
+    ("classification", "分类"),
+    ("clustering", "聚类"),
+    ("generation", "生成"),
+    ("framework", "框架"),
+    ("architecture", "架构"),
+    ("baseline", "基线"),
+]
+
+
+def _translate_concept(term: str, explicit_zh: str = "", explicit_desc: str = "") -> Tuple[str, bool, str]:
+    """Resolve authentic Chinese concept label, whether translation differs from raw, and plain gloss."""
+    raw = (term or "").strip()
+    if not raw:
+        return "", False, ""
+    low = re.sub(r"\s+", " ", raw.lower())
+    entry = CONCEPT_GLOSSARY.get(low)
+    zh = (explicit_zh or "").strip() or (entry["zh"] if entry else "")
+    desc = (explicit_desc or "").strip() or (entry["desc"] if entry else "")
+    if zh:
+        return zh, zh.lower() != low, desc
+    # If the source term itself already contains Chinese characters, keep as-is
+    if re.search(r"[\u4e00-\u9fff]", raw):
+        return raw, False, desc
+    # Conservative offline phrase composition: only adopt when almost all content words match
+    work = f" {low} "
+    matched_any = False
+    for en_p, zh_p in _TERM_PHRASES_ZH:
+        pat = rf"(?<![a-z0-9]){re.escape(en_p)}(?![a-z0-9])"
+        if re.search(pat, work):
+            work = re.sub(pat, f" {zh_p} ", work)
+            matched_any = True
+    if matched_any:
+        residual = [
+            w
+            for w in re.findall(r"[a-z]{3,}", work)
+            if w not in {"for", "and", "with", "via", "using", "based", "the", "from", "into", "under", "transformer", "rag"}
+        ]
+        if not residual and re.search(r"[\u4e00-\u9fff]", work):
+            cleaned = re.sub(r"\b(for|and|with|via|using|based|on|of|the|in|to|a|an)\b", " ", work)
+            parts = [p for p in cleaned.split() if p]
+            # Join adjacent Chinese fragments smoothly without spaces
+            out = ""
+            for p in parts:
+                if not out:
+                    out = p
+                elif re.search(r"[\u4e00-\u9fff]$", out) and re.match(r"^[\u4e00-\u9fff]", p):
+                    out += p
+                else:
+                    out += f" {p}"
+            if out and out.lower() != low:
+                return out.strip(), True, desc
+    return raw, False, desc
+
+
 def build_library_graph(paper_ids: Optional[List[str]] = None) -> Dict[str, Any]:
-    """Build cross-paper KG with automated 3-gate grounding audit and execution trace."""
+    """Build cross-paper KG with bilingual concept metadata, 3-gate grounding audit, and execution trace."""
     t_start = time.perf_counter()
     papers = LIBRARY.get_target_papers(paper_ids)
     ms_retrieve = round((time.perf_counter() - t_start) * 1000.0, 1)
 
     t_ext = time.perf_counter()
     dedup: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+    concepts: Dict[str, Dict[str, Any]] = {}
     docs_out: List[Dict[str, Any]] = []
     raw_triple_total = 0
+
+    def _reg_concept(name: str, expl_zh: str, expl_desc: str, doc_idx: int, paper: Dict[str, Any]) -> Dict[str, Any]:
+        zh, has_zh, desc = _translate_concept(name, expl_zh, expl_desc)
+        cur = concepts.get(name)
+        if cur is None:
+            cur = {
+                "en": name,
+                "zh": zh,
+                "has_zh": has_zh,
+                "desc": desc,
+                "doc_indices": [doc_idx],
+                "paper_ids": [paper["id"]],
+                "source": f"{paper.get('venue', '论文库')}".strip(),
+                "year": paper.get("year", ""),
+            }
+            concepts[name] = cur
+        else:
+            if not cur["has_zh"] and has_zh:
+                cur["zh"] = zh
+                cur["has_zh"] = True
+            if not cur["desc"] and desc:
+                cur["desc"] = desc
+            if doc_idx not in cur["doc_indices"]:
+                cur["doc_indices"].append(doc_idx)
+                cur["paper_ids"].append(paper["id"])
+        return cur
 
     for idx, p in enumerate(papers):
         raw_triples = p.get("triples", []) or []
@@ -1422,26 +1785,32 @@ def build_library_graph(paper_ids: Optional[List[str]] = None) -> Dict[str, Any]
             t = str(tr.get("tail", "")).strip()
             if not (h and t and r in VALID_RELS):
                 continue
+            hc = _reg_concept(h, str(tr.get("head_zh", "")), str(tr.get("head_desc", "")), idx, p)
+            tc = _reg_concept(t, str(tr.get("tail_zh", "")), str(tr.get("tail_desc", "")), idx, p)
             rm = RELATION_MAP.get(r, {})
             key = (h, r, t)
             if key not in dedup:
                 dedup[key] = {
                     "id": f"lt-{len(dedup) + 1}",
                     "head": h,
+                    "head_zh": hc["zh"],
                     "relation": r,
                     "relation_zh": rm.get("zh", r),
                     "color": rm.get("color", "#475569"),
                     "bg": rm.get("bg", "#F1F5F9"),
                     "border": rm.get("border", "#CBD5E1"),
                     "tail": t,
+                    "tail_zh": tc["zh"],
                     "doc_indices": [idx],
                     "doc_ids": [p.get("arxiv_id") or p["id"]],
+                    "paper_ids": [p["id"]],
                     "source": f"{p.get('venue','论文库')} ({p.get('year','')})",
                     "recovered_by_retry": False,
                 }
             elif idx not in dedup[key]["doc_indices"]:
                 dedup[key]["doc_indices"].append(idx)
                 dedup[key]["doc_ids"].append(p.get("arxiv_id") or p["id"])
+                dedup[key]["paper_ids"].append(p["id"])
     ms_extract = round((time.perf_counter() - t_ext) * 1000.0, 1)
 
     t_ver = time.perf_counter()
@@ -1509,9 +1878,13 @@ def build_library_graph(paper_ids: Optional[List[str]] = None) -> Dict[str, Any]
         docs_out.append(
             {
                 "index": idx,
+                "paper_id": p["id"],
                 "doc_id": p.get("arxiv_id") or p["id"],
                 "topic": (p.get("tags") or ["论文库"])[0],
+                "venue": p.get("venue", "论文库"),
+                "year": p.get("year", ""),
                 "source": f"{p.get('venue','论文库')} ({p.get('year','')})",
+                "title": p.get("title", ""),
                 "title_zh": p.get("title_zh", p["title"]),
                 "clean": f"{p.get('title_zh', p['title'])} — {clean_sent}",
                 "head_span": None,
@@ -1568,6 +1941,7 @@ def build_library_graph(paper_ids: Optional[List[str]] = None) -> Dict[str, Any]
         "source_mode": "library",
         "paper_count": len(papers),
         "triples": triples,
+        "concepts": concepts,
         "docs": docs_out,
         "trajectory": trajectory,
         "node_timings": {"retrieve": ms_retrieve, "extract": ms_extract, "verify": ms_verify, "report": ms_report},
@@ -2204,7 +2578,7 @@ def generate_slides_outline(
         slides.append(
             f"## 国内外研究现状与演进脉络\n\n"
             f"{tl_lines}\n\n"
-            f"**建议配图**：直接导出 SciGraph「关系图谱」页的 **SVG 矢量概念图** 贴入本页右侧，直观展示跨文献方法关系。\n\n"
+            f"**建议配图**：可截图 SciGraph「关系图谱」页的双语概念脉络图贴入本页右侧，直观展示跨文献方法关系。\n\n"
             f"> **演讲备注**：我调研了本领域 {len(papers)} 篇核心文献，整体技术路线呈现出明显的阶段性演进。"
         )
 

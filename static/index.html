@@ -342,11 +342,12 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 4: KNOWLEDGE GRAPH & LANGGRAPH EXPERT TOOL ==================== -->
+    <!-- ==================== VIEW 4: KNOWLEDGE GRAPH (G1 FULL-CANVAS CLUSTERED MAP) ==================== -->
     <section class="view" id="view-graph" aria-label="关系图谱">
-      <div class="view-header">
-        <div>
+      <div class="view-header kg-view-header">
+        <div class="kg-head-left">
           <h2 class="view-title">关系图谱</h2>
+          <span class="kg-head-meta" id="graph-stats-sub">正在整理概念关系…</span>
         </div>
         <div class="segmented" id="graph-mode-switcher" role="tablist">
           <button class="seg-btn active" data-gmode="library" type="button">论文图谱</button>
@@ -354,7 +355,7 @@
         </div>
       </div>
 
-      <!-- SciERC LangGraph Query Bar (visible in scierc mode) -->
+      <!-- SciERC LangGraph Query Bar (kept hidden; backend endpoint preserved) -->
       <div class="hidden" id="scierc-controls">
         <div class="card toolbar-card">
           <div class="search-row">
@@ -380,7 +381,6 @@
             </div>
           </div>
         </div>
-
         <div class="card pipeline-card">
           <div class="pipeline-head">
             <span class="mono-label">LangGraph 4 步防幻觉状态机</span>
@@ -398,64 +398,83 @@
         </div>
       </div>
 
-      <!-- Interactive Knowledge Graph + Inspector (shared by library & scierc modes) -->
-      <div class="workspace-grid" id="kg-workspace-pane">
-        <div class="card graph-panel">
-          <div class="panel-head">
-            <div>
-              <h3 id="kg-panel-title">论文概念关系图谱</h3>
-              <span class="panel-sub" id="graph-stats-sub">拖动方块 · 滚轮缩放 · 点击连线核对出处</span>
+      <!-- G1 Full-Canvas Clustered Knowledge Graph Board + Slide-Over Inspector Drawer -->
+      <div class="kg-board" id="kg-workspace-pane">
+        <div class="kg-board-bar">
+          <div class="kg-bar-group kg-bar-left">
+            <div class="mini-seg" id="kg-scope-seg" role="group" aria-label="文献范围" title="查看全部已勾选论文，或仅聚焦当前阅读论文及其 1 跳关联概念">
+              <button class="mini-seg-btn active" id="kg-scope-all" data-kgscope="all" type="button">全部</button>
+              <button class="mini-seg-btn" id="kg-scope-focus" data-kgscope="focus" type="button">当前篇</button>
             </div>
-            <div class="graph-tools">
-              <div class="mini-seg" id="kg-scope-seg" title="查看全部入选论文，或仅聚焦当前阅读论文及其 1 跳关联概念">
-                <button class="mini-seg-btn active" id="kg-scope-all" data-kgscope="all" type="button">全部</button>
-                <button class="mini-seg-btn" id="kg-scope-focus" data-kgscope="focus" type="button">当前篇</button>
-              </div>
-              <div class="mini-seg">
-                <button class="mini-seg-btn active" id="layout-force" type="button">网状</button>
-                <button class="mini-seg-btn" id="layout-layered" type="button">从左到右</button>
-              </div>
-              <div class="mini-seg">
-                <button class="mini-seg-btn active" id="lang-zh" type="button">中文</button>
-                <button class="mini-seg-btn" id="lang-en" type="button">EN</button>
-              </div>
-              <button class="icon-btn" id="kg-zoom-out" type="button" title="缩小">−</button>
-              <button class="icon-btn" id="kg-zoom-in" type="button" title="放大">+</button>
-              <button class="icon-btn" id="kg-reset" type="button">居中</button>
-              <button class="icon-btn" id="kg-export-svg" type="button" title="导出高清矢量图">存 SVG</button>
-              <button class="icon-btn" id="kg-export-json" type="button">JSON</button>
+            <span class="kg-bar-sep" aria-hidden="true"></span>
+            <div class="kg-dot-filters" id="rel-filter-bar" role="group" aria-label="按关系类型筛选"></div>
+          </div>
+          <div class="kg-bar-group kg-bar-right">
+            <div class="mini-seg" id="kg-lang-seg" role="group" aria-label="知识点语言显示">
+              <button class="mini-seg-btn" id="lang-zh" data-kglang="zh" type="button">中文</button>
+              <button class="mini-seg-btn active" id="lang-bi" data-kglang="bi" type="button">对照</button>
+              <button class="mini-seg-btn" id="lang-en" data-kglang="en" type="button">EN</button>
             </div>
-          </div>
-          <div class="rel-filter-bar" id="rel-filter-bar"></div>
-          <div class="kg-stage" id="kg-stage">
-            <svg id="kg-svg" viewBox="0 0 780 460" preserveAspectRatio="xMidYMid meet"></svg>
-            <div class="kg-empty hidden" id="kg-empty">暂无可展示的概念关系</div>
-          </div>
-          <div class="evidence-dock" id="evidence-dock">
-            <span class="dock-hint">小提示：点击图中的任意<strong>概念方块</strong>或<strong>关系标签</strong>，这里会显示它来自哪篇论文。</span>
+            <button class="kg-drawer-trigger" id="kg-drawer-toggle" type="button" aria-expanded="false" aria-controls="kg-drawer">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              <span>清单与核对</span>
+              <span class="kg-dt-cnt mono" id="kg-drawer-cnt">0</span>
+            </button>
           </div>
         </div>
 
-        <div class="card inspector-panel">
-          <div class="subtabs" role="tablist">
-            <button class="subtab active" data-subtab="triples" type="button">关系清单 <span class="count-pill" id="cnt-triples">0</span></button>
-            <button class="subtab" data-subtab="docs" type="button">来源原文 <span class="count-pill" id="cnt-docs">0</span></button>
-            <button class="subtab" data-subtab="audit" type="button">复查记录 <span class="count-pill" id="cnt-audit">0</span></button>
+        <div class="kg-stage" id="kg-stage">
+          <svg id="kg-svg" role="img" aria-label="论文中英双语概念关系图谱"></svg>
+          <div class="kg-empty hidden" id="kg-empty">暂无可展示的概念关系，请先在左侧勾选论文</div>
+
+          <!-- Quiet top-left multi-hop chain trigger & floating list -->
+          <div class="kg-chain-wrap hidden" id="kg-chain-wrap">
+            <button class="kg-chain-btn" id="kg-chain-btn" type="button" aria-expanded="false">
+              <span>跨论文关联链</span>
+              <span class="kg-chain-cnt mono" id="kg-chain-cnt">0 条</span>
+              <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+            </button>
+            <button class="kg-chain-clear hidden" id="kg-chain-clear" type="button" title="取消脉络高亮" aria-label="取消脉络高亮">×</button>
+            <div class="kg-chain-pop hidden" id="multihop-box" role="region" aria-label="跨论文关联链列表"></div>
           </div>
-          <div class="subview active" id="subview-triples">
-            <div class="synthesis-box" id="synthesis-box">正在加载图谱...</div>
-            <div class="retry-callout hidden" id="retry-callout"></div>
-            <div id="multihop-box"></div>
-            <div class="triple-list" id="triple-list"></div>
+
+          <!-- Contextual frosted-glass bilingual concept / relation detail card (shown on click) -->
+          <aside class="kg-focus-card hidden" id="evidence-dock" aria-live="polite"></aside>
+
+          <!-- Subtle bottom-right zoom capsule (wheel zoom toward pointer works natively) -->
+          <div class="kg-zoom-capsule" role="group" aria-label="画布缩放控制">
+            <button class="kg-zbtn" id="kg-zoom-out" type="button" title="缩小" aria-label="缩小画布">−</button>
+            <span class="kg-zsep" aria-hidden="true"></span>
+            <button class="kg-zbtn kg-zreset" id="kg-reset" type="button" title="适配全部概念到画布">居中</button>
+            <span class="kg-zsep" aria-hidden="true"></span>
+            <button class="kg-zbtn" id="kg-zoom-in" type="button" title="放大" aria-label="放大画布">+</button>
           </div>
-          <div class="subview" id="subview-docs"><div class="docs-list" id="docs-list"></div></div>
-          <div class="subview" id="subview-audit">
-            <div id="retry-diff-box"></div>
-            <div class="audit-section-label">执行轨迹 (Trajectory)</div>
-            <ol class="traj-timeline" id="traj-timeline"></ol>
-            <div class="audit-section-label" style="margin-top: 16px;">3 道防编造校验明细</div>
-            <div class="audit-list" id="audit-list"></div>
-          </div>
+
+          <!-- On-demand right slide-over drawer for bilingual relation list, sources & grounding audit -->
+          <aside class="kg-drawer" id="kg-drawer" aria-label="关系清单与核对记录" aria-hidden="true">
+            <div class="kg-drawer-head">
+              <div class="subtabs kg-drawer-tabs" role="tablist">
+                <button class="subtab active" data-subtab="triples" type="button">双语关系 <span class="count-pill" id="cnt-triples">0</span></button>
+                <button class="subtab" data-subtab="docs" type="button">原文 <span class="count-pill" id="cnt-docs">0</span></button>
+                <button class="subtab" data-subtab="audit" type="button">核对 <span class="count-pill" id="cnt-audit">0</span></button>
+              </div>
+              <button class="kg-drawer-close" id="kg-drawer-close" type="button" title="收起抽屉" aria-label="收起抽屉">×</button>
+            </div>
+            <div class="subview active kg-drawer-body" id="subview-triples">
+              <div class="retry-callout hidden" id="retry-callout"></div>
+              <div class="triple-list kg-rel-list" id="triple-list"></div>
+            </div>
+            <div class="subview kg-drawer-body" id="subview-docs">
+              <div class="docs-list kg-docs-list" id="docs-list"></div>
+            </div>
+            <div class="subview kg-drawer-body" id="subview-audit">
+              <div id="retry-diff-box"></div>
+              <div class="audit-section-label">自动校验轨迹</div>
+              <ol class="traj-timeline" id="traj-timeline"></ol>
+              <div class="audit-section-label" style="margin-top: 16px;">3 道防编造校验明细</div>
+              <div class="audit-list" id="audit-list"></div>
+            </div>
+          </aside>
         </div>
       </div>
 

@@ -34,11 +34,14 @@
     selectedTripleId: null,
     selectedNode: null,
     selectedPathEdgeIds: null,
-    graphLayout: "force",
-    graphLang: "zh",
+    graphLayout: "cluster",
+    graphLang: "bi", // "zh" | "bi" | "en"
     graphScope: "all", // "all" | "focus"
+    kgDrawerOpen: false,
     kgNodes: [],
     kgEdges: [],
+    kgClusters: [],
+    kgSize: { w: 960, h: 600 },
     kgTransform: { x: 0, y: 0, scale: 1 },
     activeRole: "overview",
     accMetrics: new Set(["macro_f1", "strict_e2e", "entity_exact"]),
@@ -2110,6 +2113,178 @@
   }
 
   // ==================== VIEW 4: KNOWLEDGE GRAPH & LANGGRAPH EXPERT TOOL ====================
+  function setKgDrawerOpen(open) {
+    state.kgDrawerOpen = Boolean(open);
+    const drawer = $("#kg-drawer");
+    const trigger = $("#kg-drawer-toggle");
+    if (drawer) {
+      drawer.classList.toggle("open", state.kgDrawerOpen);
+      drawer.setAttribute("aria-hidden", state.kgDrawerOpen ? "false" : "true");
+    }
+    if (trigger) {
+      trigger.classList.toggle("active", state.kgDrawerOpen);
+      trigger.setAttribute("aria-expanded", state.kgDrawerOpen ? "true" : "false");
+    }
+  }
+
+  function setKgChainMenuOpen(open) {
+    const pop = $("#multihop-box");
+    const btn = $("#kg-chain-btn");
+    if (!pop || !btn) return;
+    pop.classList.toggle("hidden", !open);
+    btn.classList.toggle("active", Boolean(open) || Boolean(state.selectedPathEdgeIds?.length));
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function getConceptInfo(rawName) {
+    const key = String(rawName || "").trim();
+    const entry = state.kgPayload?.concepts?.[key];
+    if (entry) {
+      const zh = String(entry.zh || key).trim();
+      const en = String(entry.en || key).trim();
+      const hasZh = Boolean(entry.has_zh) && zh.toLowerCase() !== en.toLowerCase();
+      return {
+        en,
+        zh,
+        hasZh,
+        desc: String(entry.desc || "").trim(),
+        docIndices: entry.doc_indices || [],
+        paperIds: entry.paper_ids || [],
+        source: entry.source || "",
+        year: entry.year || "",
+      };
+    }
+    const tHit = (state.kgPayload?.triples || []).find((t) => t.head === key || t.tail === key);
+    const fallbackZh = tHit ? (tHit.head === key ? tHit.head_zh : tHit.tail_zh) || key : key;
+    return {
+      en: key,
+      zh: fallbackZh,
+      hasZh: fallbackZh.toLowerCase() !== key.toLowerCase(),
+      desc: "",
+      docIndices: tHit?.doc_indices || [],
+      paperIds: tHit?.paper_ids || [],
+      source: tHit?.source || "",
+      year: "",
+    };
+  }
+
+  function formatConceptInline(rawName, lang = state.graphLang) {
+    const info = getConceptInfo(rawName);
+    if (lang === "en") return info.en;
+    if (lang === "zh") return info.hasZh ? info.zh : info.en;
+    if (!info.hasZh) return info.en;
+    // Compact inline label for acronyms vs full English phrases
+    return /^[A-Za-z0-9\-+/.]{2,12}$/.test(info.en) ? `${info.zh} (${info.en})` : info.zh;
+  }
+
+  function formatRelLabel(code, lang = state.graphLang) {
+    const rm = relMeta(code);
+    return lang === "en" ? code : rm.zh || code;
+  }
+
+  function jumpToPaperFromGraph(paperId, docIdx = null) {
+    let target = paperId ? state.papers.find((p) => p.id === paperId) : null;
+    if (!target && docIdx !== null && state.kgPayload?.docs?.[docIdx]) {
+      const d = state.kgPayload.docs[docIdx];
+      target = state.papers.find((p) => p.id === d.paper_id || (d.doc_id && p.arxiv_id === d.doc_id) || (d.title_zh && p.title_zh === d.title_zh));
+    }
+    if (!target) {
+      showToast("未在当前论文库中找到对应文献");
+      return;
+    }
+    state.activePaperId = target.id;
+    state.paperDetailMode = "card";
+    setKgDrawerOpen(false);
+    renderLibraryList();
+    renderReadingCard();
+    switchView("library");
+  }
+
+  function askAgentAboutGraphTopic(prompt, paperId = null, multiPaper = false) {
+    if (paperId) {
+      const found = state.papers.find((p) => p.id === paperId);
+      if (found) {
+        state.activePaperId = found.id;
+        renderLibraryList();
+      }
+    }
+    setKgDrawerOpen(false);
+    setKgChainMenuOpen(false);
+    state.rightOpen = true;
+    if (window.innerWidth >= 1180) state.rightUserOverride = true;
+    updateShellLayout();
+    sendAgentChat(prompt, multiPaper || !paperId ? "selected" : "current");
+  }
+
+  function clearKgSelection() {
+    state.selectedTripleId = null;
+    state.selectedNode = null;
+    state.selectedPathEdgeIds = null;
+    updateKgChainBadge();
+    renderFocusCard();
+    renderTripleCards();
+    applyGraphHighlight();
+  }
+
+  function updateKgChainBadge() {
+    const clearBtn = $("#kg-chain-clear");
+    const btn = $("#kg-chain-btn");
+    const hasActive = Boolean(state.selectedPathEdgeIds?.length);
+    clearBtn?.classList.toggle("hidden", !hasActive);
+    const popOpen = $("#multihop-box") && !$("#multihop-box").classList.contains("hidden");
+    btn?.classList.toggle("active", hasActive || popOpen);
+    $$("#multihop-box .kg-chain-item").forEach((el) => {
+      el.classList.toggle("active", hasActive && el.dataset.eids === state.selectedPathEdgeIds.join(","));
+    });
+  }
+
+  function renderMultiHopMenu() {
+    const wrap = $("#kg-chain-wrap");
+    const pop = $("#multihop-box");
+    const cnt = $("#kg-chain-cnt");
+    if (!wrap || !pop) return;
+    const visibleIds = new Set(getFilteredTriples().map((t) => t.id));
+    const paths = (state.kgPayload?.summary?.multi_hop_paths || []).filter((p) => (p.edges || []).every((e) => visibleIds.has(e.id)));
+    if (!paths.length) {
+      wrap.classList.add("hidden");
+      setKgChainMenuOpen(false);
+      return;
+    }
+    wrap.classList.remove("hidden");
+    if (cnt) cnt.textContent = `${paths.length} 条`;
+    pop.innerHTML = paths
+      .map((p, pi) => {
+        const eids = p.edges.map((x) => x.id).join(",");
+        const active = state.selectedPathEdgeIds?.join(",") === eids;
+        const segs = p.nodes
+          .map((n, i) => {
+            const label = `<span class="kg-cn-node">${esc(formatConceptInline(n))}</span>`;
+            if (i >= p.edges.length) return label;
+            const rm = relMeta(p.edges[i].relation);
+            const rTxt = formatRelLabel(p.edges[i].relation);
+            return `${label}<span class="kg-cn-rel" style="color:${rm.color || p.edges[i].color};background:${rm.bg || "#f1f5f9"};">${esc(rTxt)} →</span>`;
+          })
+          .join("");
+        return `<button class="kg-chain-item ${active ? "active" : ""}" data-pi="${pi}" data-eids="${esc(eids)}" type="button">${segs}</button>`;
+      })
+      .join("");
+    pop.onclick = (e) => {
+      const row = e.target.closest(".kg-chain-item");
+      if (!row) return;
+      const ids = paths[Number(row.dataset.pi)].edges.map((x) => x.id);
+      const same = state.selectedPathEdgeIds?.join(",") === ids.join(",");
+      state.selectedPathEdgeIds = same ? null : ids;
+      state.selectedTripleId = null;
+      state.selectedNode = null;
+      setKgChainMenuOpen(false);
+      updateKgChainBadge();
+      renderTripleCards();
+      renderFocusCard();
+      applyGraphHighlight();
+    };
+    updateKgChainBadge();
+  }
+
   function switchGraphMode(mode) {
     const safeMode = mode === "single" ? "single" : "library";
     state.graphMode = safeMode;
@@ -2117,12 +2292,15 @@
     $("#scierc-controls")?.classList.add("hidden");
     $("#kg-workspace-pane").classList.toggle("hidden", safeMode === "single");
     $("#single-extract-pane").classList.toggle("hidden", safeMode !== "single");
+    const meta = $("#graph-stats-sub");
+    if (safeMode === "single" && meta) {
+      meta.textContent = "粘贴单句学术文本，抽取并核对 7 类逻辑关系";
+    }
     onEnterGraph();
   }
 
   async function onEnterGraph() {
     if (state.graphMode !== "single") {
-      $("#kg-panel-title").textContent = "论文概念关系图谱";
       const resp = await fetch("/api/papers/graph", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2134,8 +2312,11 @@
       state.selectedTripleId = null;
       state.selectedNode = null;
       state.selectedPathEdgeIds = null;
+      setKgChainMenuOpen(false);
       renderKgInspector(data);
-      buildAndRenderGraph();
+      requestAnimationFrame(() => {
+        buildAndRenderGraph();
+      });
     } else if (!state.singleInited) {
       state.singleInited = true;
       renderSuggestChips();
@@ -2205,54 +2386,47 @@
     $("#cnt-triples").textContent = String(triples.length);
     $("#cnt-docs").textContent = String(docs.length);
     $("#cnt-audit").textContent = String(traj.length || docs.length);
-    $("#synthesis-box").textContent = data.summary?.synthesis_zh || "";
+    const dCnt = $("#kg-drawer-cnt");
+    if (dCnt) dCnt.textContent = String(triples.length);
 
     const callout = $("#retry-callout");
-    if (data.retry_triggered && data.retry_history?.length) {
-      callout.classList.remove("hidden");
-      callout.innerHTML = `<span><strong>自动改错已生效：</strong>拦下并修复 ${data.retry_history.length} 条异常。</span><button class="icon-btn" id="jump-audit-btn" type="button">看 Diff →</button>`;
-      $("#jump-audit-btn").onclick = () => switchKgSubtab("audit");
-    } else {
-      callout.classList.add("hidden");
-    }
-
-    // Multi-hop paths (if present)
-    const mh = $("#multihop-box");
-    const paths = data.summary?.multi_hop_paths || [];
-    if (paths.length) {
-      mh.innerHTML = `<div class="multihop-card"><div class="multihop-head"><span>发现 ${paths.length} 条多步关联链</span><span style="font-size:10.5px;">点击高亮</span></div>${paths
-        .map((p, pi) => {
-          const segs = p.nodes.map((n, i) => (i < p.edges.length ? `<span class="hop-node">${esc(n)}</span><span class="hop-rel" style="color:${p.edges[i].color}">─${esc(p.edges[i].relation_zh)}→</span>` : `<span class="hop-node">${esc(n)}</span>`)).join("");
-          return `<div class="hop-chain" data-pi="${pi}">${segs}</div>`;
-        })
-        .join("")}</div>`;
-      mh.onclick = (e) => {
-        const row = e.target.closest(".hop-chain");
-        if (!row) return;
-        const ids = paths[Number(row.dataset.pi)].edges.map((x) => x.id);
-        state.selectedPathEdgeIds = state.selectedPathEdgeIds?.join(",") === ids.join(",") ? null : ids;
-        state.selectedTripleId = null;
-        state.selectedNode = null;
-        applyGraphHighlight();
-      };
-    } else {
-      mh.innerHTML = "";
+    if (callout) {
+      if (data.retry_triggered && data.retry_history?.length) {
+        callout.classList.remove("hidden");
+        callout.innerHTML = `<span><strong>自动改错已生效：</strong>拦下并修复 ${data.retry_history.length} 条异常。</span><button class="icon-btn" id="jump-audit-btn" type="button">看 Diff →</button>`;
+        $("#jump-audit-btn").onclick = () => switchKgSubtab("audit");
+      } else {
+        callout.classList.add("hidden");
+      }
     }
 
     renderRelFilterBar(getScopedGraphContext().triples);
+    renderMultiHopMenu();
     renderTripleCards();
+    renderFocusCard();
 
-    $("#docs-list").innerHTML = docs
-      .map(
-        (d) => `
-      <div class="doc-card" id="kg-doc-${d.index}">
-        <div class="doc-head">
-          <span class="mono"><strong style="color:#1e4388;">[${d.index + 1}]</strong> ${esc(d.doc_id)} · ${esc(d.source)}</span>
-        </div>
-        <div class="doc-sent">${highlightSentenceHtml(d.clean, d.head_span, d.tail_span)}</div>
-      </div>`
-      )
+    const docsBox = $("#docs-list");
+    docsBox.innerHTML = docs
+      .map((d) => {
+        const title = d.title_zh || d.doc_id || "";
+        const snip = String(d.clean || "").replace(`${title} — `, "").trim();
+        const venueYr = formatVenueYear(d.venue || d.source, d.year);
+        return `
+        <div class="kg-doc-row" id="kg-doc-${d.index}">
+          <div class="kg-doc-top">
+            <span class="mono"><strong style="color:#1e4388;">[${d.index + 1}]</strong> ${esc(venueYr || d.source || "")}</span>
+            ${d.paper_id ? `<button class="kg-doc-jump" data-jump-pid="${esc(d.paper_id)}" data-jump-idx="${d.index}" type="button">去精读 →</button>` : ""}
+          </div>
+          <div class="kg-doc-title">${esc(title)}</div>
+          <div class="kg-doc-snip">${highlightSentenceHtml(snip, d.head_span, d.tail_span)}</div>
+        </div>`;
+      })
       .join("");
+    docsBox.onclick = (e) => {
+      const btn = e.target.closest("[data-jump-pid]");
+      if (!btn) return;
+      jumpToPaperFromGraph(btn.dataset.jumpPid, Number(btn.dataset.jumpIdx));
+    };
 
     // Audit tab
     const diffBox = $("#retry-diff-box");
@@ -2337,369 +2511,1177 @@
     triples.forEach((t) => (counts[t.relation] = (counts[t.relation] || 0) + 1));
     const keys = Object.keys(counts);
     const bar = $("#rel-filter-bar");
-    if (!keys.length) { bar.innerHTML = ""; return; }
+    if (!bar) return;
+    if (!keys.length) {
+      bar.innerHTML = "";
+      return;
+    }
+    const allLabel = state.graphLang === "en" ? "All" : "全部";
     bar.innerHTML = [
-      `<button class="filter-pill ${state.activeRelFilter === "ALL" ? "active" : ""}" data-rel="ALL" type="button">全部 (${triples.length})</button>`,
+      `<button class="kg-df-btn ${state.activeRelFilter === "ALL" ? "active" : ""}" data-rel="ALL" type="button">${allLabel}<span class="kg-df-cnt">${triples.length}</span></button>`,
       ...keys.map((code) => {
         const m = relMeta(code);
         const active = state.activeRelFilter === code;
-        const style = active ? `background:${m.color};border-color:${m.color};color:#fff;` : `color:${m.color};border-color:${m.border};background:${m.bg};`;
-        return `<button class="filter-pill ${active ? "active" : ""}" data-rel="${esc(code)}" style="${style}" type="button">${esc(state.graphLang === "zh" ? m.zh : code)} (${counts[code]})</button>`;
+        const label = formatRelLabel(code);
+        return `<button class="kg-df-btn ${active ? "active" : ""}" data-rel="${esc(code)}" type="button"><span class="kg-df-dot" style="background:${m.color || "#64748b"}"></span><span>${esc(label)}</span><span class="kg-df-cnt">${counts[code]}</span></button>`;
       }),
     ].join("");
     bar.onclick = (e) => {
-      const btn = e.target.closest(".filter-pill");
+      const btn = e.target.closest(".kg-df-btn");
       if (!btn) return;
       state.activeRelFilter = btn.dataset.rel;
       state.selectedTripleId = null;
       state.selectedNode = null;
       state.selectedPathEdgeIds = null;
       renderRelFilterBar(getScopedGraphContext().triples);
+      renderMultiHopMenu();
       renderTripleCards();
+      renderFocusCard();
       buildAndRenderGraph();
     };
   }
 
   function renderTripleCards() {
     const list = $("#triple-list");
+    if (!list) return;
     const triples = getFilteredTriples();
+    const dCnt = $("#kg-drawer-cnt");
+    if (dCnt) dCnt.textContent = String(triples.length);
+    $("#cnt-triples").textContent = String(triples.length);
+    if (!triples.length) {
+      list.innerHTML = `<div class="muted-text" style="padding:24px 8px;text-align:center;font-size:12.5px;">当前筛选下暂无关系记录</div>`;
+      return;
+    }
     list.innerHTML = triples
-      .map(
-        (t) => `
-      <div class="triple-card ${state.selectedTripleId === t.id ? "selected" : ""}" data-tid="${esc(t.id)}">
-        <div class="triple-row">
-          <span class="ent-head-txt">${esc(t.head)}</span>
-          ${relBadgeHtml(t.relation, state.graphLang === "zh" ? "both" : "en")}
-          <span class="ent-tail-txt">${esc(t.tail)}</span>
-        </div>
-        <div class="triple-foot">
-          <span class="mono">出处 ${(t.doc_indices || []).map((i) => `[${i + 1}]`).join(" ")}</span>
-          <span>${t.recovered_by_retry ? `<span class="retry-fixed-tag">自动改错</span> ` : ""}<span class="pass-tag">✓ 已核对</span></span>
-        </div>
-      </div>`
-      )
+      .map((t) => {
+        const rm = relMeta(t.relation);
+        const hInfo = getConceptInfo(t.head);
+        const tInfo = getConceptInfo(t.tail);
+        const hMain = state.graphLang === "en" ? hInfo.en : hInfo.zh;
+        const tMain = state.graphLang === "en" ? tInfo.en : tInfo.zh;
+        const verb = formatRelLabel(t.relation);
+        const showEnSub = state.graphLang !== "en" && (hInfo.hasZh || tInfo.hasZh);
+        const firstIdx = (t.doc_indices || [])[0];
+        const doc = firstIdx !== undefined ? state.kgPayload?.docs?.[firstIdx] : null;
+        const venueYr = doc ? formatVenueYear(doc.venue || doc.source, doc.year) : "";
+        const cites = (t.doc_indices || []).map((i) => `[${i + 1}]`).join(" ");
+        return `
+        <div class="kg-rel-item ${state.selectedTripleId === t.id ? "selected" : ""}" data-tid="${esc(t.id)}">
+          <div class="kg-ri-main">
+            <span>${esc(hMain)}</span>
+            <span class="kg-ri-verb" style="background:${rm.bg || "#f1f5f9"};color:${rm.color || "#334155"};">${esc(verb)}</span>
+            <span>${esc(tMain)}</span>
+          </div>
+          ${showEnSub ? `<div class="kg-ri-sub">${esc(hInfo.en)} → ${esc(tInfo.en)}</div>` : ""}
+          <div class="kg-ri-foot">
+            <span class="mono">${esc(cites)}${venueYr ? ` · ${esc(venueYr)}` : ""}</span>
+            <span>${t.recovered_by_retry ? `<span class="retry-fixed-tag">自动改错</span> ` : ""}<span class="pass-tag">✓ 已核对</span></span>
+          </div>
+        </div>`;
+      })
       .join("");
     list.onclick = (e) => {
-      const card = e.target.closest(".triple-card");
+      const card = e.target.closest(".kg-rel-item");
       if (!card) return;
       selectTriple(state.selectedTripleId === card.dataset.tid ? null : card.dataset.tid);
     };
+  }
+
+  function renderFocusCard() {
+    const dock = $("#evidence-dock");
+    if (!dock) return;
+    if (!state.kgPayload || (!state.selectedNode && !state.selectedTripleId)) {
+      dock.classList.add("hidden");
+      dock.innerHTML = "";
+      return;
+    }
+
+    const triples = getFilteredTriples();
+    if (state.selectedNode) {
+      const nid = state.selectedNode;
+      const info = getConceptInfo(nid);
+      const hits = triples.filter((t) => t.head === nid || t.tail === nid);
+      const docIndices = info.docIndices.length ? info.docIndices : Array.from(new Set(hits.flatMap((h) => h.doc_indices || [])));
+      const primaryIdx = docIndices[0];
+      const primaryDoc = primaryIdx !== undefined ? state.kgPayload.docs?.[primaryIdx] : null;
+      const primaryPid = primaryDoc?.paper_id || info.paperIds?.[0] || null;
+      const citeNums = docIndices.map((i) => `[${i + 1}]`).join(" ");
+      const venueYr = primaryDoc ? formatVenueYear(primaryDoc.venue || primaryDoc.source, primaryDoc.year) : info.source;
+      const mainTitle = info.hasZh ? info.zh : info.en;
+      const subLine = info.hasZh ? `${info.en} · 关联 ${hits.length} 条关系` : `关联 ${hits.length} 条关系`;
+      const fallbackSnip = primaryDoc ? String(primaryDoc.clean || "").replace(`${primaryDoc.title_zh || ""} — `, "").trim() : "";
+      const descText = info.desc || fallbackSnip;
+
+      const relRowsHtml = hits
+        .slice(0, 5)
+        .map((tr) => {
+          const isOut = tr.head === nid;
+          const other = isOut ? tr.tail : tr.head;
+          const rm = relMeta(tr.relation);
+          const vTxt = `${formatRelLabel(tr.relation)}${isOut ? " →" : " ←"}`;
+          return `<button class="kg-fc-rel-row" data-jump-node="${esc(other)}" type="button">
+            <span class="kg-fc-rel-tag" style="background:${rm.bg || "#f1f5f9"};color:${rm.color || "#334155"};">${esc(vTxt)}</span>
+            <span class="kg-fc-rel-target">${esc(formatConceptInline(other))}</span>
+          </button>`;
+        })
+        .join("");
+
+      dock.innerHTML = `
+        <div class="kg-fc-top">
+          <span class="kg-fc-cite mono">${citeNums ? `出处 ${esc(citeNums)}` : "概念速查"}${venueYr ? ` · ${esc(venueYr)}` : ""}</span>
+          <button class="kg-fc-close" id="kg-fc-close" type="button" aria-label="关闭概念卡">×</button>
+        </div>
+        <div class="kg-fc-title">${esc(mainTitle)}</div>
+        <div class="kg-fc-sub mono">${esc(subLine)}</div>
+        ${descText ? `<p class="kg-fc-desc">${esc(descText)}</p>` : ""}
+        ${relRowsHtml ? `<div class="kg-fc-rels">${relRowsHtml}</div>` : ""}
+        <div class="kg-fc-actions">
+          ${primaryDoc ? `<button class="btn btn-secondary" id="kg-fc-locate" type="button">定位原文 [${primaryIdx + 1}]</button>` : ""}
+          <button class="btn btn-primary" id="kg-fc-ask" type="button">问 AI 讲透它</button>
+        </div>`;
+      dock.classList.remove("hidden");
+
+      $("#kg-fc-close").onclick = clearKgSelection;
+      const locBtn = $("#kg-fc-locate");
+      if (locBtn) locBtn.onclick = () => jumpToPaperFromGraph(primaryPid, primaryIdx);
+      $("#kg-fc-ask").onclick = () => {
+        const termStr = info.hasZh ? `「${info.zh}（${info.en}）」` : `「${info.en}」`;
+        const relHint = hits
+          .slice(0, 3)
+          .map((tr) => `${formatConceptInline(tr.head)} ${formatRelLabel(tr.relation)} ${formatConceptInline(tr.tail)}`)
+          .join("；");
+        const prompt = relHint
+          ? `请结合当前文献，用通俗易懂的语言讲透 ${termStr} 是什么、解决什么问题，并说明它在这些关系中的作用与区别：${relHint}。`
+          : `请结合当前文献，用通俗易懂的语言讲透 ${termStr} 是什么、核心原理以及有什么优缺点。`;
+        askAgentAboutGraphTopic(prompt, primaryPid, docIndices.length > 1);
+      };
+      dock.querySelectorAll("[data-jump-node]").forEach((btn) => {
+        btn.onclick = () => selectNode(btn.dataset.jumpNode);
+      });
+      return;
+    }
+
+    const tr = triples.find((x) => x.id === state.selectedTripleId);
+    if (!tr) {
+      dock.classList.add("hidden");
+      return;
+    }
+    const rm = relMeta(tr.relation);
+    const hInfo = getConceptInfo(tr.head);
+    const tInfo = getConceptInfo(tr.tail);
+    const docIdx = tr.doc_indices?.[0];
+    const doc = docIdx !== undefined ? state.kgPayload.docs?.[docIdx] : null;
+    const pid = doc?.paper_id || tr.paper_ids?.[0] || null;
+    const venueYr = doc ? formatVenueYear(doc.venue || doc.source, doc.year) : tr.source;
+    const snip = doc ? String(doc.clean || "").replace(`${doc.title_zh || ""} — `, "").trim() : "";
+    const hasBi = hInfo.hasZh || tInfo.hasZh;
+
+    dock.innerHTML = `
+      <div class="kg-fc-top">
+        <span class="kg-fc-cite mono">${doc ? `出处 [${docIdx + 1}]` : "关系核对"}${venueYr ? ` · ${esc(venueYr)}` : ""}</span>
+        <button class="kg-fc-close" id="kg-fc-close" type="button" aria-label="关闭关系卡">×</button>
+      </div>
+      <div class="kg-fc-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:14px;">
+        <span>${esc(hInfo.zh)}</span>
+        <span class="kg-ri-verb" style="background:${rm.bg || "#f1f5f9"};color:${rm.color || "#334155"};">${esc(rm.zh || tr.relation)}</span>
+        <span>${esc(tInfo.zh)}</span>
+      </div>
+      ${hasBi ? `<div class="kg-fc-sub mono">${esc(hInfo.en)} —${esc(tr.relation)}→ ${esc(tInfo.en)}</div>` : ""}
+      ${snip ? `<p class="kg-fc-desc">${highlightSentenceHtml(snip, doc?.head_span, doc?.tail_span)}</p>` : ""}
+      <div class="kg-fc-actions">
+        ${doc ? `<button class="btn btn-secondary" id="kg-fc-locate" type="button">定位原文 [${docIdx + 1}]</button>` : ""}
+        <button class="btn btn-primary" id="kg-fc-ask" type="button">问 AI 展开解释</button>
+      </div>`;
+    dock.classList.remove("hidden");
+    $("#kg-fc-close").onclick = clearKgSelection;
+    const locBtn = $("#kg-fc-locate");
+    if (locBtn) locBtn.onclick = () => jumpToPaperFromGraph(pid, docIdx);
+    $("#kg-fc-ask").onclick = () => {
+      const prompt = `请结合原文详细解释「${formatConceptInline(tr.head, "bi")}」为何与「${formatConceptInline(tr.tail, "bi")}」构成「${rm.zh_full || rm.zh}」关系，并给出具体背景与优劣分析。`;
+      askAgentAboutGraphTopic(prompt, pid, (tr.doc_indices || []).length > 1);
+    };
+  }
+
+  function nudgeNodeClearOfFocusCard(nd) {
+    if (!nd || !state.selectedNode) return;
+    const { w, h } = state.kgSize;
+    const sx = nd.x * state.kgTransform.scale + state.kgTransform.x;
+    const sy = nd.y * state.kgTransform.scale + state.kgTransform.y;
+    const cardW = Math.min(372, w * 0.42);
+    const cardTop = h - 300;
+    if (sx - (nd.w * state.kgTransform.scale) / 2 < cardW && sy + (nd.h * state.kgTransform.scale) / 2 > cardTop) {
+      const needUp = Math.min(sy - 80, sy + (nd.h * state.kgTransform.scale) / 2 - cardTop + 26);
+      if (needUp > 0) {
+        state.kgTransform.y -= needUp;
+        applyKgTransform();
+      }
+    }
   }
 
   function selectTriple(tid) {
     state.selectedTripleId = tid;
     state.selectedNode = null;
     state.selectedPathEdgeIds = null;
+    updateKgChainBadge();
     renderTripleCards();
+    renderFocusCard();
     applyGraphHighlight();
-    const dock = $("#evidence-dock");
-    if (!tid || !state.kgPayload) {
-      dock.innerHTML = `<span class="dock-hint">小提示：点击图中的任意<strong>概念方块</strong>或<strong>关系标签</strong>，这里会显示它来自哪篇论文。</span>`;
-      return;
-    }
-    const tr = getFilteredTriples().find((x) => x.id === tid);
-    const docIdx = tr?.doc_indices?.[0];
-    const doc = state.kgPayload.docs?.[docIdx];
-    if (!doc) return;
-    dock.innerHTML = `<div class="dock-meta"><span>${relBadgeHtml(tr.relation, "both")} <span class="mono muted-text" style="margin-left:6px;">出处 [${docIdx + 1}] · ${esc(doc.source)}</span></span></div><div>${highlightSentenceHtml(doc.clean, doc.head_span, doc.tail_span)}</div>`;
   }
 
   function selectNode(nid) {
     state.selectedNode = state.selectedNode === nid ? null : nid;
     state.selectedTripleId = null;
     state.selectedPathEdgeIds = null;
+    updateKgChainBadge();
     renderTripleCards();
+    renderFocusCard();
     applyGraphHighlight();
-    const dock = $("#evidence-dock");
-    if (!state.selectedNode) {
-      dock.innerHTML = `<span class="dock-hint">小提示：点击图中的任意<strong>概念方块</strong>或<strong>关系标签</strong>，这里会显示它来自哪篇论文。</span>`;
-      return;
+    if (state.selectedNode) {
+      const nd = state.kgNodes.find((x) => x.id === state.selectedNode);
+      nudgeNodeClearOfFocusCard(nd);
     }
-    const hits = getFilteredTriples().filter((t) => t.head === nid || t.tail === nid);
-    const doc = hits[0] ? state.kgPayload?.docs?.[hits[0].doc_indices[0]] : null;
-    dock.innerHTML = `<div class="dock-meta"><span>概念 <strong>${esc(nid)}</strong> · 关联 <strong>${hits.length}</strong> 条关系</span></div><div>${doc ? highlightSentenceHtml(doc.clean, doc.head_span, doc.tail_span) : ""}</div>`;
   }
 
-  // -------------------- Zero-Overlap Interactive SVG Knowledge Graph --------------------
-  const KG_W = 780, KG_H = 460;
+  // -------------------- G1 Tidy Clustered Interactive SVG Knowledge Graph --------------------
+  const CLUSTER_THEMES = [
+    { fill: "rgba(30, 67, 136, 0.032)", stroke: "#cdd8ea", label: "#476291", anchorFill: "#eef3fc", anchorStroke: "#1e4388", badgeBg: "#1e4388" },
+    { fill: "rgba(15, 118, 110, 0.028)", stroke: "#cadbd9", label: "#3a6b66", anchorFill: "#eff7f6", anchorStroke: "#0f766e", badgeBg: "#0f766e" },
+    { fill: "rgba(100, 116, 139, 0.03)", stroke: "#d2d9e4", label: "#526075", anchorFill: "#f4f6fa", anchorStroke: "#475569", badgeBg: "#475569" },
+  ];
 
-  function wrapEntityPill(label) {
-    const clean = String(label || "").trim();
-    if (clean.length <= 18) return { lines: [clean], w: Math.max(104, clean.length * 7.1 + 30), h: 34 };
-    const words = clean.split(/\s+/);
-    if (words.length === 1) {
-      const shown = clean.length > 22 ? clean.slice(0, 21) + "…" : clean;
-      return { lines: [shown], w: Math.max(118, shown.length * 7.0 + 28), h: 34 };
+  function measureTextPx(str, fontSize) {
+    let px = 0;
+    for (const ch of String(str || "")) {
+      if (/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(ch)) px += fontSize * 1.02;
+      else if (/[A-ZMW@#%&]/.test(ch)) px += fontSize * 0.64;
+      else if (/[ilI1.,:;|!'` ]/.test(ch)) px += fontSize * 0.32;
+      else px += fontSize * 0.54;
     }
-    let bestSplit = 1, bestDiff = Infinity;
-    for (let i = 1; i < words.length; i++) {
-      const diff = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
-      if (diff < bestDiff) { bestDiff = diff; bestSplit = i; }
-    }
-    let l1 = words.slice(0, bestSplit).join(" "), l2 = words.slice(bestSplit).join(" ");
-    if (l1.length > 22) l1 = l1.slice(0, 21) + "…";
-    if (l2.length > 22) l2 = l2.slice(0, 21) + "…";
-    return { lines: [l1, l2], w: Math.max(116, Math.min(182, Math.max(l1.length, l2.length) * 6.9 + 30)), h: 46 };
+    return px;
   }
 
-  function computeForceLayout(nodes, edges) {
-    const n = nodes.length;
-    if (!n) return;
-    const cx = KG_W / 2, cy = KG_H / 2;
-    const rad = Math.min(KG_W, KG_H) * (n > 8 ? 0.62 : 0.42);
-    nodes.forEach((nd, i) => {
-      const a = (2 * Math.PI * i) / n - Math.PI / 2;
-      nd.x = cx + rad * Math.cos(a) * 1.45;
-      nd.y = cy + rad * Math.sin(a) * 1.15;
-      nd.vx = 0; nd.vy = 0;
+  function trimToPx(str, fontSize, maxPx) {
+    const s = String(str || "").trim();
+    if (measureTextPx(s, fontSize) <= maxPx) return s;
+    let out = "";
+    for (const ch of s) {
+      if (measureTextPx(`${out}${ch}…`, fontSize) > maxPx) break;
+      out += ch;
+    }
+    return `${out.trim()}…`;
+  }
+
+  function splitBalanced(text, fontSize, maxPx) {
+    const s = String(text || "").trim();
+    if (measureTextPx(s, fontSize) <= maxPx) return [s];
+    const hasSpaces = /\s/.test(s);
+    if (hasSpaces) {
+      const words = s.split(/\s+/);
+      if (words.length >= 2) {
+        let best = 1;
+        let bestScore = Infinity;
+        for (let i = 1; i < words.length; i++) {
+          const w1 = measureTextPx(words.slice(0, i).join(" "), fontSize);
+          const w2 = measureTextPx(words.slice(i).join(" "), fontSize);
+          const score = Math.max(w1, w2) + Math.abs(w1 - w2) * 0.35;
+          if (score < bestScore) {
+            bestScore = score;
+            best = i;
+          }
+        }
+        return [
+          trimToPx(words.slice(0, best).join(" "), fontSize, maxPx),
+          trimToPx(words.slice(best).join(" "), fontSize, maxPx),
+        ];
+      }
+    }
+    const mid = Math.ceil(s.length / 2);
+    return [trimToPx(s.slice(0, mid), fontSize, maxPx), trimToPx(s.slice(mid), fontSize, maxPx)];
+  }
+
+  function measureConceptCard(nd, lang) {
+    const info = nd.info;
+    const isAnchor = nd.isAnchor;
+    const badgeExtra = isAnchor && nd.citeNum ? 24 : 0;
+    const padX = 24;
+    const minW = isAnchor ? 156 : 134;
+    const maxW = isAnchor ? 210 : 212;
+
+    if (lang === "bi" && info.hasZh) {
+      const pSize = isAnchor ? 12.8 : 12.1;
+      const sSize = isAnchor ? 10.0 : 9.1;
+      const subRaw = nd.isGlobalHub ? `${info.en} · 核心` : info.en;
+      const primary = trimToPx(info.zh, pSize, maxW - padX - badgeExtra);
+      const secondary = trimToPx(subRaw, sSize, maxW - padX);
+      const pw = measureTextPx(primary, pSize) + badgeExtra;
+      const sw = measureTextPx(secondary, sSize);
+      return {
+        mode: "bi",
+        primaryLines: [primary],
+        secondary,
+        pSize,
+        sSize,
+        w: Math.round(Math.max(minW, Math.min(maxW, Math.max(pw, sw) + padX))),
+        h: isAnchor ? 58 : 52,
+      };
+    }
+
+    const text = lang === "en" ? info.en : info.hasZh ? info.zh : info.en;
+    const pSize = lang === "en" ? (isAnchor ? 12.0 : 11.4) : isAnchor ? 13.0 : 12.3;
+    const lines = splitBalanced(text, pSize, maxW - padX - badgeExtra);
+    const maxLineW = Math.max(...lines.map((ln) => measureTextPx(ln, pSize))) + (lines.length === 1 ? badgeExtra : badgeExtra * 0.65);
+    return {
+      mode: "single",
+      primaryLines: lines,
+      secondary: "",
+      pSize,
+      sSize: 0,
+      w: Math.round(Math.max(minW - 12, Math.min(maxW, maxLineW + padX))),
+      h: lines.length === 1 ? (isAnchor ? 44 : 40) : isAnchor ? 56 : 50,
+    };
+  }
+
+  function detectPaperAnchor(nd, docs) {
+    if (!docs.length) return nd.degree >= 2;
+    const low = nd.id.toLowerCase();
+    for (const d of docs) {
+      if (!(nd.docIndices || []).includes(d.index)) continue;
+      const sn = getPaperShortName({ title: d.title, title_zh: d.title_zh }) || "";
+      if (sn && sn.toLowerCase() === low) return true;
+      if (low.length <= 16 && (d.title || "").toLowerCase().includes(`(${low})`)) return true;
+    }
+    return false;
+  }
+
+  function buildClusterTitle(docIndices, docs) {
+    const list = (docIndices || [])
+      .map((i) => docs.find((d) => d.index === i))
+      .filter(Boolean);
+    if (!list.length) return "概念主题组";
+    const topics = [];
+    const refs = [];
+    for (const d of list.slice(0, 3)) {
+      const sn = getPaperShortName({ title: d.title, title_zh: d.title_zh }) || (d.title_zh || d.doc_id || "").slice(0, 8);
+      refs.push(`[${d.index + 1}] ${sn}`);
+      if (d.topic && !topics.includes(d.topic)) topics.push(d.topic);
+    }
+    const suffix = list.length > 3 ? ` 等 ${list.length} 篇` : "";
+    const lead = topics.slice(0, 1)[0] || "主题脉络";
+    return `${lead} · ${refs.join(" · ")}${suffix}`;
+  }
+
+  function layoutSingleCluster(compNodes, compEdges) {
+    const nmap = new Map(compNodes.map((n) => [n.id, n]));
+    const inc = new Map(compNodes.map((n) => [n.id, []]));
+    for (const e of compEdges) {
+      inc.get(e.source)?.push({ edge: e, other: e.target, dir: "out" });
+      inc.get(e.target)?.push({ edge: e, other: e.source, dir: "in" });
+    }
+
+    // Identify semantic center anchor nodes (paper anchors first, else highest-degree connectors)
+    let anchors = compNodes
+      .filter((n) => n.isAnchor)
+      .sort((a, b) => a.primaryDoc - b.primaryDoc || b.degree - a.degree);
+    if (!anchors.length) {
+      const sorted = [...compNodes].sort((a, b) => b.degree - a.degree || a.primaryDoc - b.primaryDoc);
+      anchors = [sorted[0]];
+    }
+
+    const col = new Map();
+    const rowHint = new Map();
+    const visited = new Set();
+    const queue = [];
+    anchors.forEach((a, i) => {
+      col.set(a.id, 0);
+      rowHint.set(a.id, i * 2);
+      visited.add(a.id);
+      queue.push(a.id);
     });
-    const nmap = new Map(nodes.map((x) => [x.id, x]));
-    for (let step = 0; step < 240; step++) {
-      const alpha = 1 - step / 240;
-      for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) {
-          const a = nodes[i], b = nodes[j];
-          let dx = b.x - a.x, dy = b.y - a.y;
-          if (Math.abs(dx) < 0.1 && Math.abs(dy) < 0.1) { dx = 1; dy = 0.6; }
-          const dist = Math.hypot(dx, dy) || 1;
-          const rep = 36000 / (dist * dist + 200);
-          a.vx -= (dx / dist) * rep; a.vy -= (dy / dist) * rep;
-          b.vx += (dx / dist) * rep; b.vy += (dy / dist) * rep;
-          const minX = (a.w + b.w) / 2 + 54, minY = (a.h + b.h) / 2 + 54;
-          if (Math.abs(dx) < minX && Math.abs(dy) < minY) {
-            const ox = minX - Math.abs(dx), oy = minY - Math.abs(dy);
-            if (ox < oy) { const p = ox * 0.28 * (dx >= 0 ? 1 : -1); a.x -= p; b.x += p; }
-            else { const p = oy * 0.28 * (dy >= 0 ? 1 : -1); a.y -= p; b.y += p; }
+
+    const LEFT_IN_RELS = new Set(["PART-OF", "FEATURE-OF", "HYPONYM-OF"]);
+    while (queue.length) {
+      const u = queue.shift();
+      const uc = col.get(u) || 0;
+      const ur = rowHint.get(u) || 0;
+      const neighbors = (inc.get(u) || []).sort((a, b) => a.edge.relation.localeCompare(b.edge.relation));
+      let spreadIdx = 0;
+      for (const { edge, other, dir } of neighbors) {
+        if (visited.has(other)) continue;
+        visited.add(other);
+        let nc = uc;
+        let nr = ur + (spreadIdx === 0 ? 0 : spreadIdx % 2 === 1 ? 0.65 : -0.65);
+        if (edge.relation === "CONJUNCTION") {
+          nc = uc;
+          nr = ur - 1.1;
+        } else if (dir === "in") {
+          nc = LEFT_IN_RELS.has(edge.relation) ? uc - 1 : uc - 1;
+        } else {
+          nc = LEFT_IN_RELS.has(edge.relation) ? uc + 1 : uc + 1;
+        }
+        // Keep compact width when a single leaf extends to depth >= 2 on a mid-size cluster
+        const otherDeg = (inc.get(other) || []).length;
+        if (nc >= 2 && otherDeg === 1 && compNodes.length <= 5) {
+          nc = uc;
+          nr = ur + 1.15;
+        } else if (nc <= -2 && otherDeg === 1 && compNodes.length <= 5) {
+          nc = uc;
+          nr = ur + 1.15;
+        }
+        col.set(other, nc);
+        rowHint.set(other, nr);
+        spreadIdx += 1;
+        queue.push(other);
+      }
+    }
+
+    // Handle stacked disconnected pairs merged from the same paper cleanly (source col -1, target col 0)
+    const unvisited = compNodes.filter((n) => !visited.has(n.id));
+    if (unvisited.length) {
+      let baseRow = anchors.length * 2 + 1;
+      for (const nd of unvisited) {
+        if (visited.has(nd.id)) continue;
+        const rels = inc.get(nd.id) || [];
+        const out = rels.find((x) => x.dir === "out" && !visited.has(x.other));
+        if (out) {
+          col.set(nd.id, 0);
+          rowHint.set(nd.id, baseRow);
+          col.set(out.other, 1);
+          rowHint.set(out.other, baseRow);
+          visited.add(nd.id);
+          visited.add(out.other);
+          baseRow += 1.5;
+        } else {
+          col.set(nd.id, 0);
+          rowHint.set(nd.id, baseRow);
+          visited.add(nd.id);
+          baseRow += 1.3;
+        }
+      }
+    }
+
+    const colMap = new Map();
+    for (const nd of compNodes) {
+      const c = col.get(nd.id) ?? 0;
+      if (!colMap.has(c)) colMap.set(c, []);
+      colMap.get(c).push(nd);
+    }
+    const sortedCols = Array.from(colMap.keys()).sort((a, b) => a - b);
+    const gapX = state.graphLang === "en" ? 82 : 66;
+    const gapY = 34;
+
+    const colX = new Map();
+    let cursorX = 0;
+    sortedCols.forEach((ck, ci) => {
+      const maxW = Math.max(...colMap.get(ck).map((n) => n.w));
+      const cx = ci === 0 ? maxW / 2 : cursorX + gapX + maxW / 2;
+      colX.set(ck, cx);
+      cursorX = cx + maxW / 2;
+    });
+
+    // Place vertical positions guided by rowHint, centering anchors first then aligning neighbors smoothly
+    const placedY = new Map();
+    const placeColumn = (ck) => {
+      const list = colMap.get(ck).sort((a, b) => (rowHint.get(a.id) ?? 0) - (rowHint.get(b.id) ?? 0) || a.primaryDoc - b.primaryDoc);
+      // Desired y from already-placed connected neighbors when available
+      const targets = list.map((nd) => {
+        const linkedYs = (inc.get(nd.id) || [])
+          .map((x) => placedY.get(x.other))
+          .filter((v) => v !== undefined);
+        const want = linkedYs.length ? linkedYs.reduce((s, v) => s + v, 0) / linkedYs.length : (rowHint.get(nd.id) ?? 0) * 62;
+        return { nd, want };
+      });
+      // Resolve vertical overlaps symmetrically while staying near desired positions
+      const ys = targets.map((t) => t.want);
+      for (let i = 1; i < targets.length; i++) {
+        const minSep = (targets[i - 1].nd.h + targets[i].nd.h) / 2 + gapY;
+        if (ys[i] - ys[i - 1] < minSep) ys[i] = ys[i - 1] + minSep;
+      }
+      if (targets.length > 1) {
+        const wantMid = (targets[0].want + targets[targets.length - 1].want) / 2;
+        const curMid = (ys[0] + ys[ys.length - 1]) / 2;
+        const shift = wantMid - curMid;
+        for (let i = 0; i < ys.length; i++) ys[i] += shift;
+      }
+      targets.forEach((t, i) => {
+        t.nd.x = colX.get(ck);
+        t.nd.y = ys[i];
+        placedY.set(t.nd.id, ys[i]);
+      });
+    };
+
+    // Place center column first, then outward columns so satellites hug their parent anchor vertically
+    const order = [...sortedCols].sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+    order.forEach(placeColumn);
+
+    // Extra breathing gap when two stacked nodes in the same column share a direct vertical edge (for the pill label!)
+    for (const ck of sortedCols) {
+      const list = colMap.get(ck).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < list.length; i++) {
+        const prev = list[i - 1];
+        const curr = list[i];
+        const direct = compEdges.some((e) => (e.source === prev.id && e.target === curr.id) || (e.source === curr.id && e.target === prev.id));
+        const minSep = (prev.h + curr.h) / 2 + (direct ? 48 : gapY);
+        if (curr.y - prev.y < minSep) {
+          const delta = minSep - (curr.y - prev.y);
+          for (let j = i; j < list.length; j++) list[j].y += delta;
+        }
+      }
+    }
+
+    // Normalize coordinates relative to padded cluster box (top header room for label)
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const nd of compNodes) {
+      minX = Math.min(minX, nd.x - nd.w / 2);
+      maxX = Math.max(maxX, nd.x + nd.w / 2);
+      minY = Math.min(minY, nd.y - nd.h / 2);
+      maxY = Math.max(maxY, nd.y + nd.h / 2);
+    }
+    const padL = 22, padR = 22, padT = 44, padB = 22;
+    for (const nd of compNodes) {
+      nd.x = nd.x - minX + padL;
+      nd.y = nd.y - minY + padT;
+    }
+    return {
+      nodes: compNodes,
+      edges: compEdges,
+      w: Math.round(maxX - minX + padL + padR),
+      h: Math.round(maxY - minY + padT + padB),
+    };
+  }
+
+  function computeClusteredLayout(nodes, edges, docs, stageW, stageH) {
+    if (!nodes.length) return [];
+    const nmap = new Map(nodes.map((n) => [n.id, n]));
+    const adj = new Map(nodes.map((n) => [n.id, new Set()]));
+    for (const e of edges) {
+      adj.get(e.source)?.add(e.target);
+      adj.get(e.target)?.add(e.source);
+    }
+
+    // 1. Connected components via BFS
+    const seen = new Set();
+    const rawComps = [];
+    for (const nd of nodes) {
+      if (seen.has(nd.id)) continue;
+      const cNodes = [];
+      const q = [nd.id];
+      seen.add(nd.id);
+      while (q.length) {
+        const u = q.shift();
+        cNodes.push(nmap.get(u));
+        for (const v of adj.get(u) || []) {
+          if (!seen.has(v)) {
+            seen.add(v);
+            q.push(v);
           }
         }
       }
-      for (const e of edges) {
-        const s = nmap.get(e.source), t = nmap.get(e.target);
-        if (!s || !t) continue;
-        const dx = t.x - s.x, dy = t.y - s.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const pull = (dist - Math.max(245, (s.w + t.w) / 2 + 120)) * 0.03;
-        s.vx += (dx / dist) * pull; s.vy += (dy / dist) * pull;
-        t.vx -= (dx / dist) * pull; t.vy -= (dy / dist) * pull;
-      }
-      for (const nd of nodes) {
-        nd.vx = (nd.vx + (cx - nd.x) * 0.008) * 0.72;
-        nd.vy = (nd.vy + (cy - nd.y) * 0.011) * 0.72;
-        nd.x += nd.vx * Math.max(0.15, alpha);
-        nd.y += nd.vy * Math.max(0.15, alpha);
+      const idSet = new Set(cNodes.map((x) => x.id));
+      const cEdges = edges.filter((e) => idSet.has(e.source) && idSet.has(e.target));
+      const dSet = Array.from(new Set(cEdges.flatMap((e) => e.docIndices || []))).sort((a, b) => a - b);
+      rawComps.push({ nodes: cNodes, edges: cEdges, docIndices: dSet });
+    }
+
+    // 2. Merge tiny <=2-node fragments that belong strictly to the same single paper
+    const merged = [];
+    const singlePaperBuckets = new Map();
+    for (const c of rawComps) {
+      if (c.nodes.length <= 2 && c.docIndices.length === 1) {
+        const dk = c.docIndices[0];
+        if (!singlePaperBuckets.has(dk)) singlePaperBuckets.set(dk, { nodes: [], edges: [], docIndices: [dk] });
+        const b = singlePaperBuckets.get(dk);
+        b.nodes.push(...c.nodes);
+        b.edges.push(...c.edges);
+      } else {
+        merged.push(c);
       }
     }
-  }
+    for (const b of singlePaperBuckets.values()) merged.push(b);
 
-  function computeLayeredLayout(nodes, edges) {
-    if (!nodes.length) return;
-    const indeg = new Map(nodes.map((n) => [n.id, 0]));
-    const adj = new Map(nodes.map((n) => [n.id, []]));
-    edges.forEach((e) => { indeg.set(e.target, (indeg.get(e.target) || 0) + 1); adj.get(e.source)?.push(e.target); });
-    const layer = new Map(), q = [];
-    nodes.forEach((n) => { if (!indeg.get(n.id)) { layer.set(n.id, 0); q.push(n.id); } });
-    if (!q.length) { layer.set(nodes[0].id, 0); q.push(nodes[0].id); }
-    let guard = 0;
-    while (q.length && guard++ < 250) {
-      const u = q.shift(), lu = layer.get(u) || 0;
-      for (const v of adj.get(u) || []) {
-        const cand = Math.min(lu + 1, 4);
-        if (!layer.has(v) || layer.get(v) < cand) { layer.set(v, cand); q.push(v); }
-      }
-    }
-    nodes.forEach((n) => { if (!layer.has(n.id)) layer.set(n.id, 1); });
-    const cols = new Map();
-    nodes.forEach((n) => { const l = layer.get(n.id); if (!cols.has(l)) cols.set(l, []); cols.get(l).push(n); });
-    const sortedCols = Array.from(cols.keys()).sort((a, b) => a - b);
-    const colMaxW = sortedCols.map((k) => Math.max(...cols.get(k).map((n) => n.w)));
-    const gapX = state.graphLang === "zh" ? 115 : 145;
-    let cx = 0;
-    sortedCols.forEach((ck, ci) => {
-      cx = ci === 0 ? colMaxW[0] / 2 : cx + colMaxW[ci - 1] / 2 + gapX + colMaxW[ci] / 2;
-      const list = cols.get(ck).sort((a, b) => b.degree - a.degree);
-      const yStep = 94;
-      const sy = KG_H / 2 - ((list.length - 1) * yStep) / 2;
-      list.forEach((nd, ri) => { nd.x = cx; nd.y = sy + ri * yStep; });
-    });
-  }
-
-  function edgeGeometry(e, s, t, allNodes = []) {
-    const dx = t.x - s.x, dy = t.y - s.y;
-    const dist = Math.hypot(dx, dy) || 1;
-    const nx = -dy / dist, ny = dx / dist;
-    let bend = e.curveOffset;
-    if (allNodes.length) {
-      const hits = (b) => {
-        const px = 0.5 * ((s.x + t.x) / 2) + 0.5 * ((s.x + t.x) / 2 + nx * b);
-        const py = 0.5 * ((s.y + t.y) / 2) + 0.5 * ((s.y + t.y) / 2 + ny * b);
-        return allNodes.some((nd) => nd.id !== s.id && nd.id !== t.id && Math.abs(px - nd.x) < nd.w / 2 + 44 && Math.abs(py - nd.y) < nd.h / 2 + 22);
+    // 3. Layout each cluster neatly and sort hero (most papers / nodes) first
+    const boxes = merged.map((c) => {
+      const laid = layoutSingleCluster(c.nodes, c.edges);
+      const minDoc = c.docIndices.length ? c.docIndices[0] : 999;
+      return {
+        ...laid,
+        docIndices: c.docIndices,
+        minDoc,
+        title: buildClusterTitle(c.docIndices, docs),
       };
-      if (hits(bend)) {
-        for (const c of [-bend - 36, bend + 48, -bend - 78, bend + 84]) {
-          if (!hits(c)) { bend = c; break; }
+    });
+    boxes.sort((a, b) => b.docIndices.length - a.docIndices.length || b.nodes.length - a.nodes.length || a.minDoc - b.minDoc);
+
+    // 4. Shelf-pack selecting the row width that maximizes clear readable fit scale inside the live stage
+    const gap = 24;
+    const totalArea = boxes.reduce((s, b) => s + (b.w + gap) * (b.h + gap), 0);
+    const maxBoxW = Math.max(...boxes.map((b) => b.w));
+    const sumW = boxes.reduce((s, b) => s + b.w + gap, 0);
+    const aspect = Math.max(0.85, stageW / Math.max(280, stageH));
+    const idealW = Math.sqrt(totalArea * aspect);
+    const candidates = [maxBoxW, idealW * 0.82, idealW * 0.96, idealW * 1.1, idealW * 1.26, idealW * 1.44, sumW];
+    if (boxes.length >= 2) candidates.push(boxes[0].w + boxes[1].w + gap + 2);
+
+    const simulatePack = (limitW) => {
+      const rows = [];
+      for (const b of boxes) {
+        let placedRow = rows.find((r) => r.w + gap + b.w <= limitW);
+        if (!placedRow) {
+          placedRow = { items: [], w: 0, h: 0 };
+          rows.push(placedRow);
         }
+        placedRow.items.push(b);
+        placedRow.w = placedRow.items.length === 1 ? b.w : placedRow.w + gap + b.w;
+        placedRow.h = Math.max(placedRow.h, b.h);
       }
+      const totW = Math.max(...rows.map((r) => r.w));
+      const totH = rows.reduce((s, r) => s + r.h, 0) + gap * Math.max(0, rows.length - 1);
+      const availW = Math.max(200, stageW - 48);
+      const availH = Math.max(200, stageH - 76);
+      const scale = Math.min(availW / Math.max(120, totW), availH / Math.max(120, totH));
+      return { rows, totW, totH, scale };
+    };
+
+    let best = simulatePack(candidates[0]);
+    for (let i = 1; i < candidates.length; i++) {
+      const cand = simulatePack(candidates[i]);
+      if (cand.scale > best.scale + 0.002) best = cand;
     }
-    const cx = (s.x + t.x) / 2 + nx * bend, cy = (s.y + t.y) / 2 + ny * bend;
-    const clip = (o, to, w, h, pad) => {
-      const vx = to.x - o.x, vy = to.y - o.y;
-      if (Math.abs(vx) < 0.001 && Math.abs(vy) < 0.001) return o;
-      const k = Math.min(Math.abs(vx) > 0.001 ? (w / 2 + pad) / Math.abs(vx) : Infinity, Math.abs(vy) > 0.001 ? (h / 2 + pad) / Math.abs(vy) : Infinity, 0.48);
-      return { x: o.x + vx * k, y: o.y + vy * k };
-    };
-    const p0 = clip(s, { x: cx, y: cy }, s.w, s.h, 2);
-    const p1 = clip(t, { x: cx, y: cy }, t.w, t.h, 7);
+
+    // Apply row coordinates and center narrower rows subtly for balanced visual gravity
+    let yCur = 0;
+    const clusters = [];
+    let cid = 0;
+    for (const r of best.rows) {
+      let xCur = (best.totW - r.w) / 2;
+      for (const b of r.items) {
+        const theme = CLUSTER_THEMES[Math.min(cid, CLUSTER_THEMES.length - 1)];
+        for (const nd of b.nodes) {
+          nd.x += xCur;
+          nd.y += yCur;
+          nd.clusterId = cid;
+          nd.theme = theme;
+        }
+        const titleMaxPx = Math.max(120, b.w - 32);
+        clusters.push({
+          id: cid,
+          x: xCur,
+          y: yCur,
+          w: b.w,
+          h: b.h,
+          nodes: b.nodes,
+          title: trimToPx(b.title, 11.2, titleMaxPx),
+          fullTitle: b.title,
+          theme,
+        });
+        xCur += b.w + gap;
+        cid += 1;
+      }
+      yCur += r.h + gap;
+    }
+    return clusters;
+  }
+
+  function edgeGeometry(e, s, t) {
+    const dx = t.x - s.x;
+    const dy = t.y - s.y;
+    const horiz = Math.abs(dx) >= Math.abs(dy) * 0.9;
+    const off = e.curveOffset || 0;
+
+    if (horiz) {
+      const dir = dx >= 0 ? 1 : -1;
+      const x0 = s.x + dir * (s.w / 2 + 1);
+      const y0 = s.y + off * 0.35;
+      const x1 = t.x - dir * (t.w / 2 + 6);
+      const y1 = t.y + off * 0.35;
+      const span = Math.max(24, Math.abs(x1 - x0) * 0.46);
+      const c1x = x0 + dir * span;
+      const c1y = y0 + off * 0.25;
+      const c2x = x1 - dir * span;
+      const c2y = y1 + off * 0.25;
+      return {
+        d: `M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`,
+        mx: 0.125 * x0 + 0.375 * c1x + 0.375 * c2x + 0.125 * x1,
+        my: 0.125 * y0 + 0.375 * c1y + 0.375 * c2y + 0.125 * y1,
+      };
+    }
+
+    const dir = dy >= 0 ? 1 : -1;
+    const x0 = s.x + off * 0.35;
+    const y0 = s.y + dir * (s.h / 2 + 1);
+    const x1 = t.x + off * 0.35;
+    const y1 = t.y - dir * (t.h / 2 + 6);
+    const span = Math.max(18, Math.abs(y1 - y0) * 0.45);
+    const c1x = x0 + off * 0.35;
+    const c1y = y0 + dir * span;
+    const c2x = x1 + off * 0.35;
+    const c2y = y1 - dir * span;
     return {
-      d: `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`,
-      mx: 0.25 * p0.x + 0.5 * cx + 0.25 * p1.x,
-      my: 0.25 * p0.y + 0.5 * cy + 0.25 * p1.y,
+      d: `M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`,
+      mx: 0.125 * x0 + 0.375 * c1x + 0.375 * c2x + 0.125 * x1,
+      my: 0.125 * y0 + 0.375 * c1y + 0.375 * c2y + 0.125 * y1,
     };
+  }
+
+  function updateKgSvgViewportSize() {
+    const stage = $("#kg-stage");
+    const svg = $("#kg-svg");
+    if (!stage || !svg) return state.kgSize;
+    const rect = stage.getBoundingClientRect();
+    const w = Math.max(360, Math.round(rect.width || state.kgSize.w || 960));
+    const h = Math.max(380, Math.round(rect.height || state.kgSize.h || 560));
+    state.kgSize = { w, h };
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    return state.kgSize;
+  }
+
+  function updateClusterBoxDom(cluster) {
+    if (!cluster || !cluster._rect) return;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const nd of cluster.nodes) {
+      minX = Math.min(minX, nd.x - nd.w / 2);
+      maxX = Math.max(maxX, nd.x + nd.w / 2);
+      minY = Math.min(minY, nd.y - nd.h / 2);
+      maxY = Math.max(maxY, nd.y + nd.h / 2);
+    }
+    cluster.x = minX - 22;
+    cluster.y = minY - 44;
+    cluster.w = maxX - minX + 44;
+    cluster.h = maxY - minY + 66;
+    cluster._rect.setAttribute("x", cluster.x.toFixed(1));
+    cluster._rect.setAttribute("y", cluster.y.toFixed(1));
+    cluster._rect.setAttribute("width", cluster.w.toFixed(1));
+    cluster._rect.setAttribute("height", cluster.h.toFixed(1));
+    if (cluster._lbl) {
+      cluster._lbl.setAttribute("x", (cluster.x + 16).toFixed(1));
+      cluster._lbl.setAttribute("y", (cluster.y + 23).toFixed(1));
+    }
   }
 
   function buildAndRenderGraph() {
     const triples = getFilteredTriples();
+    const docs = state.kgPayload?.docs || [];
     const svg = $("#kg-svg");
     const emptyEl = $("#kg-empty");
-    if (!triples.length) { svg.innerHTML = ""; emptyEl.classList.remove("hidden"); $("#graph-stats-sub").textContent = "0 概念 · 0 关系"; return; }
-    emptyEl.classList.add("hidden");
+    const metaEl = $("#graph-stats-sub");
+    if (!svg) return;
+    if (!triples.length) {
+      svg.innerHTML = "";
+      state.kgNodes = [];
+      state.kgEdges = [];
+      state.kgClusters = [];
+      emptyEl?.classList.remove("hidden");
+      if (metaEl) metaEl.textContent = "0 个知识点 · 0 条关系";
+      return;
+    }
+    emptyEl?.classList.add("hidden");
 
-    const nmap = new Map(), pairCnt = new Map();
-    const ensure = (name, role) => {
+    const { w: stageW, h: stageH } = updateKgSvgViewportSize();
+    const nmap = new Map();
+    const pairCnt = new Map();
+    const ensure = (name, role, docIndices) => {
       if (!nmap.has(name)) {
-        const pill = wrapEntityPill(name);
-        nmap.set(name, { id: name, fullName: name, ...pill, inDeg: 0, outDeg: 0, degree: 0, x: KG_W / 2, y: KG_H / 2 });
+        const info = getConceptInfo(name);
+        const mergedDocs = Array.from(new Set([...(info.docIndices || []), ...(docIndices || [])])).sort((a, b) => a - b);
+        nmap.set(name, {
+          id: name,
+          info,
+          docIndices: mergedDocs,
+          primaryDoc: mergedDocs.length ? mergedDocs[0] : 999,
+          citeNum: mergedDocs.length ? mergedDocs[0] + 1 : null,
+          inDeg: 0,
+          outDeg: 0,
+          degree: 0,
+          x: 0,
+          y: 0,
+        });
       }
       const nd = nmap.get(name);
-      if (role === "head") nd.outDeg++; else nd.inDeg++;
-      nd.degree++;
+      for (const di of docIndices || []) {
+        if (!nd.docIndices.includes(di)) nd.docIndices.push(di);
+      }
+      nd.docIndices.sort((a, b) => a - b);
+      if (nd.docIndices.length) {
+        nd.primaryDoc = nd.docIndices[0];
+        nd.citeNum = nd.docIndices[0] + 1;
+      }
+      if (role === "head") nd.outDeg += 1;
+      else nd.inDeg += 1;
+      nd.degree += 1;
     };
+
     const edges = triples.map((t) => {
-      ensure(t.head, "head"); ensure(t.tail, "tail");
+      ensure(t.head, "head", t.doc_indices);
+      ensure(t.tail, "tail", t.doc_indices);
       const pk = [t.head, t.tail].sort().join("||");
-      const seq = pairCnt.get(pk) || 0; pairCnt.set(pk, seq + 1);
-      return { id: t.id, source: t.head, target: t.tail, relation: t.relation, color: t.color, bg: t.bg, border: t.border, recovered: t.recovered_by_retry, pk, seq };
+      const seq = pairCnt.get(pk) || 0;
+      pairCnt.set(pk, seq + 1);
+      return {
+        id: t.id,
+        source: t.head,
+        target: t.tail,
+        relation: t.relation,
+        color: t.color,
+        bg: t.bg,
+        border: t.border,
+        docIndices: t.doc_indices || [],
+        recovered: t.recovered_by_retry,
+        pk,
+        seq,
+      };
     });
     edges.forEach((e) => {
       const tot = pairCnt.get(e.pk) || 1;
-      e.curveOffset = tot === 1 ? (state.graphLayout === "layered" ? 12 : 20) : (e.seq - (tot - 1) / 2) * 56;
+      e.curveOffset = tot === 1 ? 0 : (e.seq - (tot - 1) / 2) * 34;
     });
-    const nodes = Array.from(nmap.values());
-    if (state.graphLayout === "layered") computeLayeredLayout(nodes, edges);
-    else computeForceLayout(nodes, edges);
 
-    state.kgNodes = nodes; state.kgEdges = edges;
+    const nodes = Array.from(nmap.values());
+    const maxDeg = Math.max(...nodes.map((n) => n.degree), 1);
+    let hubAssigned = false;
+    nodes.forEach((nd) => {
+      nd.isAnchor = detectPaperAnchor(nd, docs);
+      if (!hubAssigned && nd.degree >= 3 && nd.degree === maxDeg) {
+        nd.isGlobalHub = true;
+        nd.isAnchor = true;
+        hubAssigned = true;
+      } else {
+        nd.isGlobalHub = false;
+      }
+      Object.assign(nd, measureConceptCard(nd, state.graphLang));
+    });
+
+    const clusters = computeClusteredLayout(nodes, edges, docs, stageW, stageH);
+    state.kgNodes = nodes;
+    state.kgEdges = edges;
+    state.kgClusters = clusters;
+
     const scopeCtx = getScopedGraphContext();
     const seedNodes = scopeCtx.seedNodes;
-    $("#graph-stats-sub").textContent = scopeCtx.focusLabel
-      ? `聚焦「${scopeCtx.focusLabel}」(1 跳) · ${nodes.length} 个概念 · ${edges.length} 条关系`
-      : `${nodes.length} 个概念 · ${edges.length} 条关系 · 可拖拽 / 缩放 / 点击溯源`;
+    const paperCount = new Set(triples.flatMap((t) => t.doc_indices || [])).size || docs.length;
+    if (metaEl && state.graphMode !== "single") {
+      metaEl.textContent = scopeCtx.focusLabel
+        ? `聚焦「${scopeCtx.focusLabel}」(1 跳) · ${nodes.length} 个知识点 · ${edges.length} 条关系`
+        : `${paperCount} 篇文献 · ${nodes.length} 个核心知识点 · ${edges.length} 条逻辑关系`;
+    }
 
     const UI_FONT = '"Noto Sans SC", "Inter", "PingFang SC", "Microsoft YaHei UI", sans-serif';
     const MONO_FONT = '"Cascadia Code", "JetBrains Mono", "Consolas", ui-monospace, monospace';
-    const KG_BG = "#f8fafc";
 
     svg.innerHTML = "";
     const defs = svgEl("defs");
-    const dotPat = svgEl("pattern", { id: "kg-dot-grid", width: "18", height: "18", patternUnits: "userSpaceOnUse" });
-    dotPat.appendChild(svgEl("circle", { cx: "9", cy: "9", r: "0.9", fill: "#cbd5e1" }));
-    defs.appendChild(dotPat);
+    const sh = svgEl("filter", { id: "kg-card-shadow", x: "-8%", y: "-14%", width: "116%", height: "136%" });
+    sh.appendChild(svgEl("feDropShadow", { dx: "0", dy: "1.4", stdDeviation: "2.2", "flood-color": "#0f172a", "flood-opacity": "0.048" }));
+    defs.appendChild(sh);
 
-    const cols = new Map(edges.map((e) => [e.relation, relMeta(e.relation).color || e.color]));
-    for (const [rel, color] of cols.entries()) {
-      const mk = svgEl("marker", { id: `arrow-${rel}`, viewBox: "0 0 10 10", refX: "8.4", refY: "5", markerWidth: "5.8", markerHeight: "5.8", orient: "auto-start-reverse" });
-      mk.appendChild(svgEl("path", { d: "M 0 1.4 L 9 5 L 0 8.6 z", fill: color }));
+    const relColors = new Map(edges.map((e) => [e.relation, relMeta(e.relation).color || e.color]));
+    for (const [rel, color] of relColors.entries()) {
+      const mk = svgEl("marker", { id: `arrow-${rel}`, viewBox: "0 0 10 10", refX: "8.2", refY: "5", markerWidth: "5.8", markerHeight: "5.8", orient: "auto-start-reverse" });
+      mk.appendChild(svgEl("path", { d: "M 0 1.4 L 8.8 5 L 0 8.6 z", fill: color }));
       defs.appendChild(mk);
     }
     svg.appendChild(defs);
-    svg.appendChild(svgEl("rect", { width: KG_W, height: KG_H, fill: KG_BG }));
-    svg.appendChild(svgEl("rect", { width: KG_W, height: KG_H, fill: "url(#kg-dot-grid)" }));
 
     const vp = svgEl("g", { id: "kg-viewport" });
-    const eLayer = svgEl("g"), nLayer = svgEl("g");
-    vp.append(eLayer, nLayer); svg.appendChild(vp);
+    const cLayer = svgEl("g");
+    const eLayer = svgEl("g");
+    const nLayer = svgEl("g");
+    vp.append(cLayer, eLayer, nLayer);
+    svg.appendChild(vp);
 
-    const placed = [];
+    // 1. Subtle dashed theme cluster regions
+    for (const cl of clusters) {
+      const cg = svgEl("g", { class: "kg-cluster-box" });
+      const rect = svgEl("rect", {
+        x: cl.x.toFixed(1),
+        y: cl.y.toFixed(1),
+        width: cl.w.toFixed(1),
+        height: cl.h.toFixed(1),
+        rx: 15,
+        fill: cl.theme.fill,
+        stroke: cl.theme.stroke,
+        "stroke-width": 1.05,
+        "stroke-dasharray": "5 4",
+      });
+      const lbl = svgEl(
+        "text",
+        {
+          x: (cl.x + 16).toFixed(1),
+          y: (cl.y + 23).toFixed(1),
+          "font-size": 11.2,
+          "font-weight": 600,
+          fill: cl.theme.label,
+          "font-family": UI_FONT,
+        },
+        cl.title
+      );
+      cg.append(rect, lbl);
+      cl._el = cg;
+      cl._rect = rect;
+      cl._lbl = lbl;
+      cLayer.appendChild(cg);
+    }
+
+    // 2. Smooth cubic edges with clean white halo pill labels
+    const placedLabels = [];
     for (const e of edges) {
       const rm = relMeta(e.relation);
       const eColor = rm.color || e.color;
-      const eBg = rm.bg || e.bg;
       const eBorder = rm.border || e.border;
-      const s = nmap.get(e.source), t = nmap.get(e.target);
-      const geom = edgeGeometry(e, s, t, nodes);
-      const disp = state.graphLang === "zh" ? rm.zh : e.relation;
-      let lblW = 16; for (const ch of disp) lblW += /[\u4e00-\u9fa5]/.test(ch) ? 10.6 : 6.2;
-      lblW = Math.max(40, lblW);
+      const s = nmap.get(e.source);
+      const t = nmap.get(e.target);
+      const geom = edgeGeometry(e, s, t);
+      const disp = formatRelLabel(e.relation);
+      const isEn = state.graphLang === "en";
+      const lblW = Math.max(36, Math.round(measureTextPx(disp, isEn ? 8.8 : 10) + 14));
       const lblH = 19;
-      let lx = geom.mx, ly = geom.my;
-      for (const pl of placed) {
-        if (Math.abs(lx - pl.x) < (lblW + pl.w) / 2 + 5 && Math.abs(ly - pl.y) < lblH + 5) ly += ly >= pl.y ? lblH + 6 : -(lblH + 6);
+      let lx = geom.mx;
+      let ly = geom.my;
+      for (const pl of placedLabels) {
+        if (Math.abs(lx - pl.x) < (lblW + pl.w) / 2 + 4 && Math.abs(ly - pl.y) < lblH + 4) {
+          ly += ly >= pl.y ? lblH + 5 : -(lblH + 5);
+        }
       }
-      placed.push({ x: lx, y: ly, w: lblW });
+      placedLabels.push({ x: lx, y: ly, w: lblW });
 
       const g = svgEl("g", { class: "kg-edge" });
       const hitPath = svgEl("path", { d: geom.d, fill: "none", stroke: "transparent", "stroke-width": 14 });
-      const path = svgEl("path", { d: geom.d, fill: "none", stroke: eColor, "stroke-width": 1.45, "stroke-opacity": "0.86", "stroke-dasharray": e.recovered ? "5 3" : null, "marker-end": `url(#arrow-${e.relation})` });
-      // Opaque canvas-colored halo mask keeps lines from slicing through label text
-      const lblMask = svgEl("rect", { x: lx - lblW / 2 - 2.5, y: ly - lblH / 2 - 2, width: lblW + 5, height: lblH + 4, rx: 11.5, fill: KG_BG });
-      const lblBg = svgEl("rect", { x: lx - lblW / 2, y: ly - lblH / 2, width: lblW, height: lblH, rx: 9.5, fill: eBg, stroke: eBorder, "stroke-width": 1 });
-      const lblTxt = svgEl("text", { x: lx, y: ly + (state.graphLang === "zh" ? 3.5 : 3.1), "text-anchor": "middle", "font-size": state.graphLang === "zh" ? 10.2 : 9.2, "font-weight": 600, fill: eColor, "font-family": state.graphLang === "zh" ? UI_FONT : MONO_FONT }, disp);
-      g.append(hitPath, path, lblMask, lblBg, lblTxt);
-      g.onclick = (evt) => { evt.stopPropagation(); selectTriple(state.selectedTripleId === e.id ? null : e.id); };
-      g.onmouseenter = (evt) => showTooltip(evt, `<strong>${esc(e.source)}</strong><br/>→ ${esc(rm.zh_full || rm.zh)} (${esc(e.relation)})<br/>→ <strong>${esc(e.target)}</strong>`);
-      g.onmousemove = moveTooltip; g.onmouseleave = hideTooltip;
-      e._els = { g, hitPath, path, lblMask, lblBg, lblTxt, lblW, lblH };
+      const path = svgEl("path", {
+        d: geom.d,
+        fill: "none",
+        stroke: eColor,
+        "stroke-width": 1.5,
+        "stroke-opacity": "0.84",
+        "stroke-dasharray": e.recovered ? "5 3" : null,
+        "marker-end": `url(#arrow-${e.relation})`,
+      });
+      const lblBg = svgEl("rect", {
+        x: (lx - lblW / 2).toFixed(1),
+        y: (ly - lblH / 2).toFixed(1),
+        width: lblW,
+        height: lblH,
+        rx: 9.5,
+        fill: "#ffffff",
+        stroke: eBorder,
+        "stroke-width": 1,
+      });
+      const lblTxt = svgEl(
+        "text",
+        {
+          x: lx.toFixed(1),
+          y: (ly + (isEn ? 3.0 : 3.5)).toFixed(1),
+          "text-anchor": "middle",
+          "font-size": isEn ? 8.8 : 9.9,
+          "font-weight": 600,
+          fill: eColor,
+          "font-family": isEn ? MONO_FONT : UI_FONT,
+        },
+        disp
+      );
+      g.append(hitPath, path, lblBg, lblTxt);
+      g.onclick = (evt) => {
+        evt.stopPropagation();
+        hideTooltip();
+        selectTriple(state.selectedTripleId === e.id ? null : e.id);
+      };
+      g.onmouseenter = (evt) => {
+        const hs = formatConceptInline(e.source, "bi");
+        const ts = formatConceptInline(e.target, "bi");
+        showTooltip(evt, `<strong>${esc(hs)}</strong><br/>→ ${esc(rm.zh_full || rm.zh)} (${esc(e.relation)})<br/>→ <strong>${esc(ts)}</strong>`);
+      };
+      g.onmousemove = moveTooltip;
+      g.onmouseleave = hideTooltip;
+      e._els = { g, hitPath, path, lblBg, lblTxt, lblW, lblH };
       eLayer.appendChild(g);
     }
 
-    const maxDeg = Math.max(...nodes.map((n) => n.degree), 1);
+    // 3. Clean hierarchical bilingual concept cards
     for (const nd of nodes) {
-      const isHub = nd.degree >= 2 && nd.degree === maxDeg;
+      const theme = nd.theme || CLUSTER_THEMES[2];
       const isNeighborOnly = seedNodes && !seedNodes.has(nd.id);
-      const dotColor = isHub ? "#1e4388" : nd.inDeg === 0 ? "#1e4388" : nd.outDeg === 0 ? "#047857" : "#64748b";
-      const nodeStroke = isHub ? "#1e4388" : isNeighborOnly ? "#cbd5e1" : seedNodes ? "#475569" : "#94a3b8";
-      const nodeFill = isHub ? "rgba(30, 67, 136, 0.088)" : "#ffffff";
-      const g = svgEl("g", { class: "kg-node", transform: `translate(${nd.x.toFixed(1)}, ${nd.y.toFixed(1)})` });
-      // Opaque mask beneath tinted hub keeps edge strokes hidden behind node fill
-      if (isHub) {
-        g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2, width: nd.w, height: nd.h, rx: 6, fill: "#ffffff" }));
+      const fill = nd.isAnchor ? theme.anchorFill : "#ffffff";
+      const stroke = nd.isGlobalHub
+        ? "#1e4388"
+        : nd.isAnchor
+        ? theme.anchorStroke
+        : isNeighborOnly
+        ? "#cbd5e1"
+        : "#cbd5e1";
+      const strokeW = nd.isGlobalHub ? 1.85 : nd.isAnchor ? 1.4 : 1.1;
+
+      const g = svgEl("g", {
+        class: "kg-node",
+        transform: `translate(${nd.x.toFixed(1)}, ${nd.y.toFixed(1)})`,
+      });
+      const bgRect = svgEl("rect", {
+        class: "kg-node-rect",
+        x: (-nd.w / 2).toFixed(1),
+        y: (-nd.h / 2).toFixed(1),
+        width: nd.w,
+        height: nd.h,
+        rx: nd.isAnchor ? 11 : 9,
+        fill,
+        stroke,
+        "stroke-width": strokeW,
+        "stroke-dasharray": isNeighborOnly ? "4 3" : null,
+        filter: "url(#kg-card-shadow)",
+      });
+      g.appendChild(bgRect);
+
+      let titleShiftX = 0;
+      if (nd.isAnchor && nd.citeNum) {
+        const bw = nd.citeNum >= 10 ? 22 : 18;
+        const bh = 15;
+        const bx = -nd.w / 2 + 10;
+        const by = nd.mode === "bi" ? -nd.h / 2 + 10 : -bh / 2;
+        g.appendChild(svgEl("rect", { x: bx.toFixed(1), y: by.toFixed(1), width: bw, height: bh, rx: 4, fill: theme.badgeBg }));
+        g.appendChild(
+          svgEl(
+            "text",
+            {
+              x: (bx + bw / 2).toFixed(1),
+              y: (by + 10.7).toFixed(1),
+              "text-anchor": "middle",
+              "font-size": 8.9,
+              "font-weight": 700,
+              fill: "#ffffff",
+              "font-family": MONO_FONT,
+            },
+            String(nd.citeNum)
+          )
+        );
+        titleShiftX = (bw + 6) / 2;
       }
-      g.appendChild(svgEl("rect", { x: -nd.w / 2, y: -nd.h / 2, width: nd.w, height: nd.h, rx: 6, fill: nodeFill, stroke: nodeStroke, "stroke-width": isHub ? 1.65 : 1.15, "stroke-dasharray": isNeighborOnly ? "4 3" : null }));
-      g.appendChild(svgEl("circle", { cx: -nd.w / 2 + 11.5, cy: 0, r: 3, fill: dotColor, opacity: isNeighborOnly ? "0.65" : "1" }));
-      if (nd.lines.length === 1) {
-        g.appendChild(svgEl("text", { x: 5, y: 3.8, "text-anchor": "middle", "font-size": 11.2, "font-weight": isHub ? 700 : 600, fill: "#0f172a", "font-family": UI_FONT }, nd.lines[0]));
+
+      if (nd.mode === "bi") {
+        g.appendChild(
+          svgEl(
+            "text",
+            {
+              x: titleShiftX.toFixed(1),
+              y: nd.isAnchor ? "-3.2" : "-3.6",
+              "text-anchor": "middle",
+              "font-size": nd.pSize,
+              "font-weight": nd.isAnchor ? 700 : 600,
+              fill: "#0f172a",
+              "font-family": UI_FONT,
+            },
+            nd.primaryLines[0]
+          )
+        );
+        g.appendChild(
+          svgEl(
+            "text",
+            {
+              x: "0",
+              y: nd.isAnchor ? "15.2" : "13.6",
+              "text-anchor": "middle",
+              "font-size": nd.sSize,
+              "font-weight": nd.isAnchor ? 600 : 400,
+              fill: nd.isAnchor ? theme.anchorStroke : "#64748b",
+              "font-family": UI_FONT,
+            },
+            nd.secondary
+          )
+        );
+      } else if (nd.primaryLines.length === 1) {
+        g.appendChild(
+          svgEl(
+            "text",
+            {
+              x: titleShiftX.toFixed(1),
+              y: "4.3",
+              "text-anchor": "middle",
+              "font-size": nd.pSize,
+              "font-weight": nd.isAnchor ? 700 : 600,
+              fill: "#0f172a",
+              "font-family": UI_FONT,
+            },
+            nd.primaryLines[0]
+          )
+        );
       } else {
-        const tx = svgEl("text", { x: 5, y: -3.8, "text-anchor": "middle", "font-size": 10.6, "font-weight": isHub ? 700 : 600, fill: "#0f172a", "font-family": UI_FONT });
-        tx.appendChild(svgEl("tspan", { x: 5, dy: 0 }, nd.lines[0]));
-        tx.appendChild(svgEl("tspan", { x: 5, dy: 13.8 }, nd.lines[1]));
+        const tx = svgEl("text", {
+          x: (titleShiftX * 0.55).toFixed(1),
+          y: "-3.6",
+          "text-anchor": "middle",
+          "font-size": nd.pSize,
+          "font-weight": nd.isAnchor ? 700 : 600,
+          fill: "#0f172a",
+          "font-family": UI_FONT,
+        });
+        tx.appendChild(svgEl("tspan", { x: (titleShiftX * 0.55).toFixed(1), dy: 0 }, nd.primaryLines[0]));
+        tx.appendChild(svgEl("tspan", { x: (titleShiftX * 0.55).toFixed(1), dy: 15 }, nd.primaryLines[1]));
         g.appendChild(tx);
       }
-      let dragging = false, moved = false, sp = null, op = null;
-      g.addEventListener("pointerdown", (evt) => { evt.stopPropagation(); dragging = true; moved = false; g.setPointerCapture(evt.pointerId); sp = clientToSvg(evt); op = { x: nd.x, y: nd.y }; });
+
+      let dragging = false, moved = false, suppressClick = false, sp = null, op = null;
+      g.addEventListener("pointerdown", (evt) => {
+        evt.stopPropagation();
+        dragging = true;
+        moved = false;
+        suppressClick = false;
+        try { g.setPointerCapture(evt.pointerId); } catch (_) {}
+        sp = clientToSvg(evt);
+        op = { x: nd.x, y: nd.y };
+      });
       g.addEventListener("pointermove", (evt) => {
         if (!dragging) return;
-        const c = clientToSvg(evt), dx = (c.x - sp.x) / state.kgTransform.scale, dy = (c.y - sp.y) / state.kgTransform.scale;
-        if (Math.hypot(dx, dy) > 3) moved = true;
-        nd.x = op.x + dx; nd.y = op.y + dy;
+        const c = clientToSvg(evt);
+        const dx = (c.x - sp.x) / state.kgTransform.scale;
+        const dy = (c.y - sp.y) / state.kgTransform.scale;
+        if (Math.hypot(dx, dy) > 3) {
+          moved = true;
+          hideTooltip();
+        }
+        nd.x = op.x + dx;
+        nd.y = op.y + dy;
         g.setAttribute("transform", `translate(${nd.x.toFixed(1)}, ${nd.y.toFixed(1)})`);
+        updateClusterBoxDom(clusters[nd.clusterId]);
+        const isEn = state.graphLang === "en";
         for (const e of edges) {
           if (e.source !== nd.id && e.target !== nd.id) continue;
-          const gm = edgeGeometry(e, nmap.get(e.source), nmap.get(e.target), nodes);
-          e._els.hitPath.setAttribute("d", gm.d); e._els.path.setAttribute("d", gm.d);
-          e._els.lblMask.setAttribute("x", gm.mx - e._els.lblW / 2 - 2.5); e._els.lblMask.setAttribute("y", gm.my - e._els.lblH / 2 - 2);
-          e._els.lblBg.setAttribute("x", gm.mx - e._els.lblW / 2); e._els.lblBg.setAttribute("y", gm.my - e._els.lblH / 2);
-          e._els.lblTxt.setAttribute("x", gm.mx); e._els.lblTxt.setAttribute("y", gm.my + (state.graphLang === "zh" ? 3.5 : 3.1));
+          const gm = edgeGeometry(e, nmap.get(e.source), nmap.get(e.target));
+          e._els.hitPath.setAttribute("d", gm.d);
+          e._els.path.setAttribute("d", gm.d);
+          e._els.lblBg.setAttribute("x", (gm.mx - e._els.lblW / 2).toFixed(1));
+          e._els.lblBg.setAttribute("y", (gm.my - e._els.lblH / 2).toFixed(1));
+          e._els.lblTxt.setAttribute("x", gm.mx.toFixed(1));
+          e._els.lblTxt.setAttribute("y", (gm.my + (isEn ? 3.0 : 3.5)).toFixed(1));
         }
       });
-      g.addEventListener("pointerup", (evt) => { if (!dragging) return; dragging = false; try { g.releasePointerCapture(evt.pointerId); } catch (_) {} if (!moved) selectNode(nd.id); });
-      g.onmouseenter = (evt) => showTooltip(evt, `<strong>${esc(nd.fullName)}</strong><br/>发出 ${nd.outDeg} · 指向 ${nd.inDeg}`);
-      g.onmousemove = moveTooltip; g.onmouseleave = hideTooltip;
-      nd._el = g; nLayer.appendChild(g);
+      g.addEventListener("pointerup", (evt) => {
+        if (!dragging) return;
+        dragging = false;
+        try { g.releasePointerCapture(evt.pointerId); } catch (_) {}
+        if (moved) suppressClick = true;
+      });
+      g.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        if (suppressClick) {
+          suppressClick = false;
+          return;
+        }
+        hideTooltip();
+        selectNode(nd.id);
+      });
+      g.onmouseenter = (evt) => {
+        const title = nd.info.hasZh ? `${nd.info.zh}（${nd.info.en}）` : nd.info.en;
+        const hint = nd.info.desc ? `<br/><span style="opacity:0.88;">${esc(nd.info.desc.slice(0, 48))}${nd.info.desc.length > 48 ? "…" : ""}</span>` : "";
+        showTooltip(evt, `<strong>${esc(title)}</strong>${hint}<br/><span style="opacity:0.7;">点击查看释义与溯源</span>`);
+      };
+      g.onmousemove = moveTooltip;
+      g.onmouseleave = hideTooltip;
+      nd._el = g;
+      nd._rect = bgRect;
+      nd._baseStroke = stroke;
+      nd._baseStrokeW = strokeW;
+      nLayer.appendChild(g);
     }
 
-    svg.onclick = () => {
+    svg.onclick = (evt) => {
+      if (evt.target.closest(".kg-node") || evt.target.closest(".kg-edge")) return;
+      setKgChainMenuOpen(false);
       if (state.selectedTripleId || state.selectedNode || state.selectedPathEdgeIds) {
-        state.selectedTripleId = null; state.selectedNode = null; state.selectedPathEdgeIds = null;
-        renderTripleCards(); applyGraphHighlight();
+        clearKgSelection();
       }
     };
     fitKgToView();
@@ -2707,56 +3689,177 @@
   }
 
   function applyGraphHighlight() {
-    const tid = state.selectedTripleId, nid = state.selectedNode, pids = state.selectedPathEdgeIds;
-    if (!tid && !nid && !pids) {
-      state.kgNodes.forEach((n) => n._el?.classList.remove("kg-dim"));
+    const tid = state.selectedTripleId;
+    const nid = state.selectedNode;
+    const pids = state.selectedPathEdgeIds;
+    if (!tid && !nid && !pids?.length) {
+      state.kgNodes.forEach((n) => {
+        n._el?.classList.remove("kg-dim");
+        n._rect?.setAttribute("stroke", n._baseStroke);
+        n._rect?.setAttribute("stroke-width", String(n._baseStrokeW));
+      });
       state.kgEdges.forEach((e) => e._els?.g.classList.remove("kg-dim"));
+      state.kgClusters.forEach((c) => c._el?.classList.remove("kg-cluster-dim"));
       return;
     }
-    const aN = new Set(), aE = new Set();
+    const aN = new Set();
+    const aE = new Set();
     if (pids?.length) {
       const ps = new Set(pids);
-      state.kgEdges.forEach((e) => { if (ps.has(e.id)) { aE.add(e.id); aN.add(e.source); aN.add(e.target); } });
+      state.kgEdges.forEach((e) => {
+        if (ps.has(e.id)) {
+          aE.add(e.id);
+          aN.add(e.source);
+          aN.add(e.target);
+        }
+      });
     } else if (tid) {
       const e = state.kgEdges.find((x) => x.id === tid);
-      if (e) { aE.add(e.id); aN.add(e.source); aN.add(e.target); }
+      if (e) {
+        aE.add(e.id);
+        aN.add(e.source);
+        aN.add(e.target);
+      }
     } else if (nid) {
       aN.add(nid);
-      state.kgEdges.forEach((e) => { if (e.source === nid || e.target === nid) { aE.add(e.id); aN.add(e.source); aN.add(e.target); } });
+      state.kgEdges.forEach((e) => {
+        if (e.source === nid || e.target === nid) {
+          aE.add(e.id);
+          aN.add(e.source);
+          aN.add(e.target);
+        }
+      });
     }
-    state.kgNodes.forEach((n) => n._el?.classList.toggle("kg-dim", !aN.has(n.id)));
+    const activeClusters = new Set();
+    state.kgNodes.forEach((n) => {
+      const hit = aN.has(n.id);
+      if (hit) activeClusters.add(n.clusterId);
+      n._el?.classList.toggle("kg-dim", !hit);
+      if (nid && n.id === nid) {
+        n._rect?.setAttribute("stroke", "#1e4388");
+        n._rect?.setAttribute("stroke-width", "2.3");
+      } else {
+        n._rect?.setAttribute("stroke", n._baseStroke);
+        n._rect?.setAttribute("stroke-width", String(n._baseStrokeW));
+      }
+    });
     state.kgEdges.forEach((e) => e._els?.g.classList.toggle("kg-dim", !aE.has(e.id)));
+    state.kgClusters.forEach((c) => c._el?.classList.toggle("kg-cluster-dim", !activeClusters.has(c.id)));
   }
 
   function clientToSvg(evt) {
     const r = $("#kg-svg").getBoundingClientRect();
-    return { x: ((evt.clientX - r.left) / Math.max(r.width, 1)) * KG_W, y: ((evt.clientY - r.top) / Math.max(r.height, 1)) * KG_H };
+    const { w, h } = state.kgSize;
+    return {
+      x: ((evt.clientX - r.left) / Math.max(r.width, 1)) * w,
+      y: ((evt.clientY - r.top) / Math.max(r.height, 1)) * h,
+    };
   }
+
   function applyKgTransform() {
     const vp = $("#kg-viewport");
-    if (vp) vp.setAttribute("transform", `translate(${state.kgTransform.x.toFixed(1)}, ${state.kgTransform.y.toFixed(1)}) scale(${state.kgTransform.scale.toFixed(3)})`);
+    if (vp) {
+      vp.setAttribute(
+        "transform",
+        `translate(${state.kgTransform.x.toFixed(1)}, ${state.kgTransform.y.toFixed(1)}) scale(${state.kgTransform.scale.toFixed(3)})`
+      );
+    }
   }
+
   function fitKgToView() {
     if (!state.kgNodes.length) return;
+    const { w: stageW, h: stageH } = updateKgSvgViewportSize();
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    state.kgNodes.forEach((n) => { minX = Math.min(minX, n.x - n.w / 2); maxX = Math.max(maxX, n.x + n.w / 2); minY = Math.min(minY, n.y - n.h / 2); maxY = Math.max(maxY, n.y + n.h / 2); });
-    const pad = 34;
-    const scale = Math.min(1.06, Math.max(0.32, Math.min(KG_W / Math.max(120, maxX - minX + pad * 2), KG_H / Math.max(120, maxY - minY + pad * 2))));
-    state.kgTransform = { scale, x: KG_W / 2 - ((minX + maxX) / 2) * scale, y: KG_H / 2 - ((minY + maxY) / 2) * scale };
+    if (state.kgClusters.length) {
+      state.kgClusters.forEach((c) => {
+        minX = Math.min(minX, c.x);
+        maxX = Math.max(maxX, c.x + c.w);
+        minY = Math.min(minY, c.y);
+        maxY = Math.max(maxY, c.y + c.h);
+      });
+    } else {
+      state.kgNodes.forEach((n) => {
+        minX = Math.min(minX, n.x - n.w / 2);
+        maxX = Math.max(maxX, n.x + n.w / 2);
+        minY = Math.min(minY, n.y - n.h / 2);
+        maxY = Math.max(maxY, n.y + n.h / 2);
+      });
+    }
+    const hasChainChip = $("#kg-chain-wrap") && !$("#kg-chain-wrap").classList.contains("hidden");
+    const padX = 24;
+    const padTop = hasChainChip ? 50 : 22;
+    const padBot = 48;
+    const contentW = Math.max(120, maxX - minX);
+    const contentH = Math.max(120, maxY - minY);
+    const availW = Math.max(160, stageW - padX * 2);
+    const availH = Math.max(160, stageH - padTop - padBot);
+    const scale = Math.min(1.16, Math.max(0.18, Math.min(availW / contentW, availH / contentH)));
+    state.kgTransform = {
+      scale,
+      x: padX + (availW - contentW * scale) / 2 - minX * scale,
+      y: padTop + (availH - contentH * scale) / 2 - minY * scale,
+    };
     applyKgTransform();
   }
-  function zoomKg(f) {
-    const os = state.kgTransform.scale, ns = Math.max(0.28, Math.min(2.2, os * f)), r = ns / os;
-    state.kgTransform = { scale: ns, x: KG_W / 2 - (KG_W / 2 - state.kgTransform.x) * r, y: KG_H / 2 - (KG_H / 2 - state.kgTransform.y) * r };
+
+  function zoomKg(factor, anchor = null) {
+    const os = state.kgTransform.scale;
+    const ns = Math.max(0.24, Math.min(2.4, os * factor));
+    const ratio = ns / os;
+    const ax = anchor ? anchor.x : state.kgSize.w / 2;
+    const ay = anchor ? anchor.y : state.kgSize.h / 2;
+    state.kgTransform = {
+      scale: ns,
+      x: ax - (ax - state.kgTransform.x) * ratio,
+      y: ay - (ay - state.kgTransform.y) * ratio,
+    };
     applyKgTransform();
   }
+
   function initKgPanZoom() {
     const svg = $("#kg-svg");
+    const stage = $("#kg-stage");
+    if (!svg) return;
     let pan = false, ps = null, ot = null;
-    svg.addEventListener("pointerdown", (e) => { if (e.target.closest(".kg-node") || e.target.closest(".kg-edge")) return; pan = true; ps = clientToSvg(e); ot = { ...state.kgTransform }; svg.setPointerCapture(e.pointerId); });
-    svg.addEventListener("pointermove", (e) => { if (!pan) return; const c = clientToSvg(e); state.kgTransform.x = ot.x + (c.x - ps.x); state.kgTransform.y = ot.y + (c.y - ps.y); applyKgTransform(); });
-    svg.addEventListener("pointerup", (e) => { if (!pan) return; pan = false; try { svg.releasePointerCapture(e.pointerId); } catch (_) {} });
-    svg.addEventListener("wheel", (e) => { e.preventDefault(); zoomKg(e.deltaY < 0 ? 1.1 : 0.91); }, { passive: false });
+    svg.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".kg-node") || e.target.closest(".kg-edge")) return;
+      pan = true;
+      ps = clientToSvg(e);
+      ot = { ...state.kgTransform };
+      svg.setPointerCapture(e.pointerId);
+    });
+    svg.addEventListener("pointermove", (e) => {
+      if (!pan) return;
+      const c = clientToSvg(e);
+      state.kgTransform.x = ot.x + (c.x - ps.x);
+      state.kgTransform.y = ot.y + (c.y - ps.y);
+      applyKgTransform();
+    });
+    svg.addEventListener("pointerup", (e) => {
+      if (!pan) return;
+      pan = false;
+      try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
+    });
+    svg.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        zoomKg(e.deltaY < 0 ? 1.1 : 0.91, clientToSvg(e));
+      },
+      { passive: false }
+    );
+    if (stage && typeof ResizeObserver !== "undefined") {
+      let resizeTimer = null;
+      const ro = new ResizeObserver(() => {
+        if (state.activeView !== "graph" || state.graphMode === "single" || !state.kgPayload) return;
+        const rect = stage.getBoundingClientRect();
+        if (rect.width < 120 || rect.height < 120) return;
+        if (Math.abs(rect.width - state.kgSize.w) < 6 && Math.abs(rect.height - state.kgSize.h) < 6) return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => buildAndRenderGraph(), 90);
+      });
+      ro.observe(stage);
+    }
   }
 
   // -------------------- Single-Sentence Extractor Sub-Pane --------------------
@@ -3305,20 +4408,59 @@
         $$("#kg-scope-seg .mini-seg-btn").forEach((x) => x.classList.toggle("active", x.dataset.kgscope === next));
         if (state.kgPayload) {
           renderRelFilterBar(getScopedGraphContext().triples);
+          renderMultiHopMenu();
           renderTripleCards();
+          renderFocusCard();
           buildAndRenderGraph();
         }
       };
     }
-    $("#layout-force").onclick = () => { state.graphLayout = "force"; $("#layout-force").classList.add("active"); $("#layout-layered").classList.remove("active"); buildAndRenderGraph(); };
-    $("#layout-layered").onclick = () => { state.graphLayout = "layered"; $("#layout-layered").classList.add("active"); $("#layout-force").classList.remove("active"); buildAndRenderGraph(); };
-    $("#lang-zh").onclick = () => { state.graphLang = "zh"; $("#lang-zh").classList.add("active"); $("#lang-en").classList.remove("active"); if (state.kgPayload) { renderRelFilterBar(getScopedGraphContext().triples); renderTripleCards(); buildAndRenderGraph(); } };
-    $("#lang-en").onclick = () => { state.graphLang = "en"; $("#lang-en").classList.add("active"); $("#lang-zh").classList.remove("active"); if (state.kgPayload) { renderRelFilterBar(getScopedGraphContext().triples); renderTripleCards(); buildAndRenderGraph(); } };
+    const kgLangSeg = $("#kg-lang-seg");
+    if (kgLangSeg) {
+      kgLangSeg.onclick = (e) => {
+        const b = e.target.closest("[data-kglang]");
+        if (!b) return;
+        const next = ["zh", "bi", "en"].includes(b.dataset.kglang) ? b.dataset.kglang : "bi";
+        if (next === state.graphLang) return;
+        state.graphLang = next;
+        $$("#kg-lang-seg .mini-seg-btn").forEach((x) => x.classList.toggle("active", x.dataset.kglang === next));
+        if (state.kgPayload) {
+          renderRelFilterBar(getScopedGraphContext().triples);
+          renderMultiHopMenu();
+          renderTripleCards();
+          renderFocusCard();
+          buildAndRenderGraph();
+        }
+      };
+    }
+    $("#kg-drawer-toggle").onclick = () => setKgDrawerOpen(!state.kgDrawerOpen);
+    $("#kg-drawer-close").onclick = () => setKgDrawerOpen(false);
+    $("#kg-chain-btn").onclick = (e) => {
+      e.stopPropagation();
+      const pop = $("#multihop-box");
+      setKgChainMenuOpen(pop.classList.contains("hidden"));
+    };
+    $("#kg-chain-clear").onclick = (e) => {
+      e.stopPropagation();
+      clearKgSelection();
+    };
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#kg-chain-wrap")) setKgChainMenuOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || state.activeView !== "graph") return;
+      const pop = $("#multihop-box");
+      if (pop && !pop.classList.contains("hidden")) {
+        setKgChainMenuOpen(false);
+      } else if (state.kgDrawerOpen) {
+        setKgDrawerOpen(false);
+      } else if (state.selectedNode || state.selectedTripleId || state.selectedPathEdgeIds) {
+        clearKgSelection();
+      }
+    });
     $("#kg-zoom-in").onclick = () => zoomKg(1.18);
     $("#kg-zoom-out").onclick = () => zoomKg(0.84);
     $("#kg-reset").onclick = fitKgToView;
-    $("#kg-export-svg").onclick = () => { const c = $("#kg-svg").cloneNode(true); c.setAttribute("xmlns", SVG_NS); downloadBlob(c.outerHTML, "scigraph-kg.svg", "image/svg+xml;charset=utf-8"); };
-    $("#kg-export-json").onclick = () => state.kgPayload && downloadBlob(JSON.stringify(state.kgPayload, null, 2), "scigraph-kg.json", "application/json;charset=utf-8");
     initKgPanZoom();
 
     // Single extractor
