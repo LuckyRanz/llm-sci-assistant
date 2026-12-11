@@ -29,7 +29,7 @@ import threading
 import time
 import uuid
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Dict, List, Optional, Tuple, Type
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Type
 
 import requests
 
@@ -1040,6 +1040,322 @@ def run_research_chat(
         "remembered_papers": touched_indices or sess["last_paper_indices"],
         "engine_used": engine_used,
         "ms": total_ms,
+    }
+
+
+def _stream_llm_messages(
+    messages: List[Dict[str, str]],
+    max_tokens: int = 1250,
+    temperature: float = 0.2,
+) -> Iterator[Tuple[str, str]]:
+    """Stream OpenAI-compatible chat completions, forwarding reasoning and answer deltas verbatim."""
+    headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+    if ENGINE_CONFIG.api_key and ENGINE_CONFIG.api_key != "EMPTY":
+        headers["Authorization"] = f"Bearer {ENGINE_CONFIG.api_key}"
+    payload = {
+        "model": ENGINE_CONFIG.model_name,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "stream": True,
+    }
+    resp = requests.post(
+        ENGINE_CONFIG.api_url,
+        headers=headers,
+        json=payload,
+        timeout=max(ENGINE_CONFIG.timeout_s, 90.0),
+        stream=True,
+    )
+    resp.raise_for_status()
+    resp.encoding = "utf-8"
+    try:
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+        if "text/event-stream" not in ctype and "stream" not in ctype:
+            # Handle proxies/endpoints that ignore stream=true and reply with plain JSON
+            data = resp.json()
+            msg = (data.get("choices") or [{}])[0].get("message") or {}
+            reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""
+            content = msg.get("content") or ""
+            if reasoning:
+                yield ("thought", str(reasoning))
+            if content:
+                yield ("delta", str(content))
+            return
+        for raw_line in resp.iter_lines(decode_unicode=True):
+            if not raw_line:
+                continue
+            line = raw_line.strip()
+            if not line.startswith("data:"):
+                continue
+            body = line[5:].strip()
+            if not body or body == "[DONE]":
+                if body == "[DONE]":
+                    break
+                continue
+            try:
+                chunk = json.loads(body)
+            except Exception:
+                continue
+            choices = chunk.get("choices") or []
+            if not choices:
+                continue
+            delta = choices[0].get("delta") or {}
+            reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+            if reasoning:
+                yield ("thought", str(reasoning))
+            text = delta.get("content")
+            if text:
+                yield ("delta", str(text))
+    finally:
+        resp.close()
+
+
+def run_research_chat_stream(
+    message: str,
+    session_id: Optional[str] = None,
+    paper_ids: Optional[List[str]] = None,
+    enabled_tools: Optional[List[str]] = None,
+    max_steps: int = 3,
+) -> Iterator[Dict[str, Any]]:
+    """Yield truthful real-time SSE events for one multi-turn research agent turn."""
+    t_all = time.perf_counter()
+    user_msg = (message or "").strip()
+    if not user_msg:
+        yield {"type": "error", "error": "请输入你的问题或科研指令。"}
+        return
+
+    papers = LIBRARY.get_target_papers(paper_ids)
+    if not papers and "arxiv" not in user_msg.lower() and "[[" not in user_msg:
+        yield {"type": "error", "error": "当前论文库为空，请先导入论文或载入主题论文包（也可直接让我联网搜 arXiv）。"}
+        return
+
+    sid, sess = SESSION_STORE.get_or_create(session_id)
+    if enabled_tools is None:
+        enabled = {name for name, tool in TOOL_REGISTRY.items() if tool.default_enabled}
+    else:
+        enabled = {name for name in enabled_tools if name in TOOL_REGISTRY}
+
+    ctx = {"papers": papers, "user_message": user_msg, "session_id": sid}
+    steps: List[Dict[str, Any]] = []
+    evidences: List[Dict[str, Any]] = []
+    arxiv_candidates: List[Dict[str, Any]] = []
+    artifacts: List[Dict[str, Any]] = []
+    extracted_triple: Optional[Dict[str, Any]] = None
+    touched_indices: List[int] = []
+    reasoning_parts: List[str] = []
+    engine_used = "离线 ReAct 规划器 (真实工具调用)"
+
+    def _exec_tool(thought: str, tool_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        nonlocal extracted_triple
+        tool = TOOL_REGISTRY[tool_name]
+        t0 = time.perf_counter()
+        try:
+            raw = tool.call(params or {}, ctx)
+        except Exception as exc:
+            raw = {"ok": False, "summary": f"工具执行异常：{exc}", "observation": str(exc)}
+        ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        rec = {
+            "step": len(steps) + 1,
+            "thought": thought,
+            "tool": tool.name,
+            "tool_zh": tool.name_zh,
+            "params": params or {},
+            "ok": bool(raw.get("ok")),
+            "summary": raw.get("summary", ""),
+            "observation_preview": str(raw.get("observation", ""))[:500],
+            "ms": ms,
+            "_raw": raw,
+        }
+        steps.append(rec)
+        for ev in raw.get("evidences") or []:
+            evidences.append(ev)
+        for cand in raw.get("arxiv_candidates") or []:
+            arxiv_candidates.append(cand)
+        if raw.get("artifact"):
+            artifacts.append(raw["artifact"])
+        if raw.get("extracted_triple"):
+            extracted_triple = raw["extracted_triple"]
+        for idx in raw.get("paper_indices") or []:
+            if idx not in touched_indices:
+                touched_indices.append(idx)
+        return rec
+
+    final_parts: List[str] = []
+    streamed_any_delta = False
+    active_mode = ENGINE_CONFIG.resolve_active_mode()
+    model_tag = "vLLM FP8 (本地)" if active_mode == "vllm" else ENGINE_CONFIG.model_name
+
+    if active_mode != "demo" and enabled:
+        tool_specs = [TOOL_REGISTRY[n].schema_dict() for n in TOOL_REGISTRY if n in enabled]
+        paper_brief = "\n".join(
+            f"[{i}] {p.get('title_zh') or p.get('title')} ({p.get('year','')}, {p.get('venue','')})"
+            for i, p in enumerate(papers, start=1)
+        )
+        sys_prompt = (
+            "你是 SciGraph 科研助手 Agent（参考 ModelScope-Agent 工具调用范式）。\n"
+            "你必须严格依据工具返回的论文原文与结构化数据回答，用 [1]、[2] 标注引用编号，严禁编造论文或超出范围的编号。\n"
+            f"当前论文库共 {len(papers)} 篇：\n{paper_brief or '(空)'}\n\n"
+            f"可用工具列表 (JSON Schema)：\n{json.dumps(tool_specs, ensure_ascii=False)}\n\n"
+            "在规划阶段，请只输出一个 JSON 对象（不要额外解释）：\n"
+            '1) 若需调用工具：{"thought": "简短中文思考", "action": "工具名", "action_input": {参数}}\n'
+            '2) 若信息已足够可以开始撰写回答：{"thought": "简短中文总结思考", "ready_to_answer": true}'
+        )
+        msgs: List[Dict[str, str]] = [{"role": "system", "content": sys_prompt}]
+        for hist in sess["messages"][-8:]:
+            msgs.append({"role": hist["role"], "content": hist["content"][:900]})
+        msgs.append({"role": "user", "content": user_msg})
+
+        need_stream_synthesis = True
+        try:
+            for _ in range(max(1, min(max_steps, 4))):
+                yield {"type": "status", "label": "正在分析问题并规划检索步骤…"}
+                raw_out, tag = _call_llm_messages(msgs, max_tokens=700, temperature=0.15)
+                model_tag = tag
+                engine_used = f"{tag} · ReAct Agent"
+                parsed = _parse_json_loose(raw_out)
+                if not parsed:
+                    final_parts.append(raw_out)
+                    streamed_any_delta = True
+                    yield {"type": "delta", "delta": raw_out}
+                    need_stream_synthesis = False
+                    break
+                plan_thought = str(parsed.get("thought") or "").strip()
+                if parsed.get("ready_to_answer"):
+                    if plan_thought:
+                        if reasoning_parts:
+                            reasoning_parts.append("\n")
+                            yield {"type": "thought", "delta": "\n"}
+                        reasoning_parts.append(plan_thought)
+                        yield {"type": "thought", "delta": plan_thought}
+                    break
+                if parsed.get("final_answer"):
+                    ans = str(parsed["final_answer"]).strip()
+                    if plan_thought:
+                        reasoning_parts.append(plan_thought)
+                        yield {"type": "thought", "delta": plan_thought}
+                    final_parts.append(ans)
+                    streamed_any_delta = True
+                    yield {"type": "delta", "delta": ans}
+                    need_stream_synthesis = False
+                    break
+                action = str(parsed.get("action") or "").strip()
+                if action in enabled:
+                    action_input = parsed.get("action_input") if isinstance(parsed.get("action_input"), dict) else {}
+                    tool_obj = TOOL_REGISTRY[action]
+                    thought = plan_thought or f"调用 {tool_obj.name_zh} 获取依据。"
+                    yield {
+                        "type": "step_start",
+                        "step": len(steps) + 1,
+                        "tool": action,
+                        "tool_zh": tool_obj.name_zh,
+                        "thought": thought,
+                    }
+                    rec = _exec_tool(thought, action, action_input)
+                    yield {"type": "step", "step": {k: v for k, v in rec.items() if k != "_raw"}}
+                    msgs.append({"role": "assistant", "content": raw_out})
+                    msgs.append({
+                        "role": "user",
+                        "content": f"[Tool Observation · {action} ({rec['ms']} ms)]\n{rec['_raw'].get('observation', '')[:2600]}\n\n请基于以上工具结果继续决定下一步，或输出 {{\"thought\":\"...\",\"ready_to_answer\":true}}。",
+                    })
+                else:
+                    final_parts.append(raw_out)
+                    streamed_any_delta = True
+                    yield {"type": "delta", "delta": raw_out}
+                    need_stream_synthesis = False
+                    break
+
+            if need_stream_synthesis:
+                yield {"type": "status", "label": "正在结合文献依据实时生成回答…"}
+                synth_msgs = list(msgs)
+                synth_msgs.append({
+                    "role": "user",
+                    "content": "现在请直接输出清晰、通俗、严格忠于上述文献依据的中文 Markdown 最终回答，使用 [1]、[2] 标注引用编号；不要输出 JSON 外壳。",
+                })
+                engine_used = f"{model_tag} · ReAct Agent"
+                for kind, piece in _stream_llm_messages(synth_msgs, max_tokens=1350, temperature=0.2):
+                    if kind == "thought":
+                        reasoning_parts.append(piece)
+                        yield {"type": "thought", "delta": piece}
+                    elif kind == "delta":
+                        streamed_any_delta = True
+                        final_parts.append(piece)
+                        yield {"type": "delta", "delta": piece}
+        except Exception as exc:
+            if streamed_any_delta:
+                note = f"\n\n> 生成过程中上游接口连接中断：{exc}"
+                final_parts.append(note)
+                yield {"type": "delta", "delta": note}
+            else:
+                steps.clear()
+                evidences.clear()
+                arxiv_candidates.clear()
+                artifacts.clear()
+                extracted_triple = None
+                touched_indices.clear()
+                reasoning_parts.clear()
+                final_parts.clear()
+                engine_used = "离线 ReAct 规划器 (真实工具调用)"
+                yield {"type": "reset"}
+
+    final_answer = "".join(final_parts).strip()
+    if not final_answer:
+        disabled_hints = []
+        low = user_msg.lower()
+        if "arxiv" in low and "search_arxiv_papers" not in enabled:
+            disabled_hints.append("联网搜 arXiv")
+        if any(k in low for k in ("对比", "比较", "compare")) and "compare_selected_papers" not in enabled:
+            disabled_hints.append("多篇横向对比")
+        if any(k in low for k in ("ppt", "开题报告", "综述", "related work")) and "generate_writing_asset" not in enabled:
+            disabled_hints.append("生成综述/开题/PPT大纲")
+        if any(k in low for k in ("创新点", "空白", "gap", "idea")) and "mine_research_gaps" not in enabled:
+            disabled_hints.append("创新点与空白挖掘")
+
+        plan = _plan_offline_steps(user_msg, papers, sess["last_paper_indices"], enabled)
+        for thought, tname, tparams in plan:
+            tool_obj = TOOL_REGISTRY[tname]
+            yield {
+                "type": "step_start",
+                "step": len(steps) + 1,
+                "tool": tname,
+                "tool_zh": tool_obj.name_zh,
+                "thought": thought,
+            }
+            rec = _exec_tool(thought, tname, tparams)
+            yield {"type": "step", "step": {k: v for k, v in rec.items() if k != "_raw"}}
+        final_answer = _compose_offline_answer(user_msg, steps, papers, disabled_hints)
+        yield {"type": "delta", "delta": final_answer}
+
+    dedup_ev: List[Dict[str, Any]] = []
+    seen_ev = set()
+    for ev in evidences:
+        k = (ev.get("cite"), ev.get("section"), str(ev.get("text", ""))[:50])
+        if k not in seen_ev:
+            seen_ev.add(k)
+            dedup_ev.append(ev)
+
+    cite_check = _verify_citations(final_answer, len(papers))
+    public_steps = [{k: v for k, v in s.items() if k != "_raw"} for s in steps]
+    turn_index = SESSION_STORE.append_turn(sid, user_msg, final_answer, touched_indices or cite_check["valid"])
+    total_ms = round((time.perf_counter() - t_all) * 1000.0, 1)
+
+    yield {
+        "type": "done",
+        "payload": {
+            "ok": True,
+            "session_id": sid,
+            "turn": turn_index,
+            "answer_md": final_answer,
+            "reasoning": "".join(reasoning_parts).strip(),
+            "steps": public_steps,
+            "evidences": dedup_ev[:8],
+            "arxiv_candidates": arxiv_candidates[:6],
+            "artifacts": artifacts,
+            "extracted_triple": extracted_triple,
+            "citation_check": cite_check,
+            "remembered_papers": touched_indices or sess["last_paper_indices"],
+            "engine_used": engine_used,
+            "ms": total_ms,
+        },
     }
 
 

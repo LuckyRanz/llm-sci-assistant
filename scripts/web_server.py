@@ -43,6 +43,7 @@ from research_agent import (  # noqa: E402
     list_registered_tools,
     reset_research_session,
     run_research_chat,
+    run_research_chat_stream,
 )
 from sci_agent import (  # noqa: E402
     CORPUS_STORE,
@@ -243,6 +244,23 @@ def handle_agent_chat(body: Dict[str, Any]) -> Dict[str, Any]:
     )
 
 
+def _iter_agent_sse_bytes(body: Dict[str, Any]):
+    enabled = body.get("enabled_tools")
+    enabled_list = [str(x) for x in enabled] if isinstance(enabled, list) else None
+    try:
+        for ev in run_research_chat_stream(
+            message=str(body.get("message", "")),
+            session_id=body.get("session_id"),
+            paper_ids=body.get("paper_ids"),
+            enabled_tools=enabled_list,
+            max_steps=int(body.get("max_steps", 3) or 3),
+        ):
+            yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8")
+    except Exception as exc:
+        err = {"type": "error", "error": f"流式处理异常：{exc}"}
+        yield f"data: {json.dumps(err, ensure_ascii=False)}\n\n".encode("utf-8")
+
+
 def handle_agent_session_reset(body: Dict[str, Any]) -> Dict[str, Any]:
     return reset_research_session(str(body.get("session_id", "")))
 
@@ -272,7 +290,7 @@ POST_ROUTES = {
 
 try:
     from fastapi import Body, FastAPI
-    from fastapi.responses import FileResponse, JSONResponse
+    from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
     from fastapi.staticfiles import StaticFiles
 
     HAS_FASTAPI = True
@@ -368,6 +386,14 @@ if HAS_FASTAPI:
     def api_agent_chat(body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
         return handle_agent_chat(body)
 
+    @app.post("/api/agent/chat/stream")
+    def api_agent_chat_stream(body: Dict[str, Any] = Body(default={})):
+        return StreamingResponse(
+            _iter_agent_sse_bytes(body),
+            media_type="text/event-stream; charset=utf-8",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     @app.post("/api/agent/sessions/reset")
     def api_agent_session_reset(body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
         return handle_agent_session_reset(body)
@@ -453,8 +479,9 @@ def _run_stdlib_server(host: str, port: int) -> None:
 
         def do_POST(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            is_stream = parsed.path == "/api/agent/chat/stream"
             fn = POST_ROUTES.get(parsed.path)
-            if fn is None:
+            if not is_stream and fn is None:
                 self._send_json({"ok": False, "error": "Unknown API endpoint"}, code=404)
                 return
             length = int(self.headers.get("Content-Length", "0") or "0")
@@ -468,6 +495,21 @@ def _run_stdlib_server(host: str, port: int) -> None:
                     raise ValueError("JSON body must be an object")
             except Exception as exc:
                 self._send_json({"ok": False, "error": f"Invalid JSON: {exc}"}, code=400)
+                return
+
+            if is_stream:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+                try:
+                    for chunk in _iter_agent_sse_bytes(body):
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    pass
                 return
 
             try:

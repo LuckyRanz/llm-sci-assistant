@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SciGraph · 科研论文阅读、综述与开题创新助手</title>
-  <link rel="stylesheet" href="/static/styles.css?v=4.2" />
+  <link rel="stylesheet" href="/static/styles.css?v=4.4" />
 </head>
 <body>
   <!-- Sticky Slim Single-Row Header (48px) -->
@@ -110,21 +110,28 @@
           <div class="home-hero">
             <h1 class="home-title" aria-label="今天想读哪几篇论文，或梳理创新方向、文献综述、论文对比、关系图谱或组会大纲？">今天想读哪几篇论文，或梳理<span class="sr-only">创新方向、文献综述、论文对比、关系图谱或组会大纲</span><span class="hero-rotator" id="hero-rotator" aria-hidden="true"><span class="hr-word is-active">创新方向</span><span class="hr-word">文献综述</span><span class="hr-word">论文对比</span><span class="hr-word">关系图谱</span><span class="hr-word">组会大纲</span></span>？</h1>
 
-            <div class="home-composer">
-              <textarea id="home-prompt-input" rows="2" placeholder="输入问题或任务，例如：对比第 1 篇和第 2 篇的方法与局限，或补搜 3 篇最新量化论文"></textarea>
-              <div class="home-composer-foot">
-                <div class="home-composer-actions">
-                  <button class="btn btn-secondary btn-sm" id="home-btn-upload" type="button">
-                    <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                    <span>上传 PDF</span>
-                  </button>
-                  <button class="btn btn-secondary btn-sm" id="home-btn-arxiv" type="button">
-                    <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                    <span>搜 arXiv</span>
-                  </button>
+            <div class="home-composer-wrap" id="home-composer-wrap">
+              <div class="home-composer">
+                <div class="home-mention-bar hidden" id="home-mention-bar" aria-label="已点名参与分析的论文"></div>
+                <textarea id="home-prompt-input" rows="2" spellcheck="false" placeholder="输入问题或任务，例如：对比第 1 篇和第 2 篇的方法与局限，或补搜 3 篇最新量化论文"></textarea>
+                <div class="home-composer-foot">
+                  <div class="home-composer-actions">
+                    <button class="btn btn-secondary btn-sm" id="home-btn-upload" type="button">
+                      <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                      <span>上传 PDF</span>
+                    </button>
+                    <button class="btn btn-secondary btn-sm" id="home-btn-arxiv" type="button">
+                      <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                      <span>搜 arXiv</span>
+                    </button>
+                  </div>
+                  <div class="home-composer-right">
+                    <span class="home-at-hint">输入 @ 指定论文</span>
+                    <button class="btn btn-primary btn-sm home-send-btn" id="home-btn-send" type="button">开始分析</button>
+                  </div>
                 </div>
-                <button class="btn btn-primary btn-sm home-send-btn" id="home-btn-send" type="button">开始分析</button>
               </div>
+              <div class="home-mention-pop hidden" id="home-mention-pop" role="listbox" aria-label="选择要引用的论文"></div>
             </div>
           </div>
 
@@ -276,8 +283,23 @@
               <input id="idea-focus-input" type="text" placeholder="可选：输入想结合的方向（如：轻量化部署、小波变换、防幻觉）" />
             </div>
             <button class="btn btn-primary" id="btn-mine-ideas" type="button">挖掘空白与创新点</button>
-            <button class="btn btn-secondary" id="btn-open-proposal" type="button">生成开题报告</button>
-            <button class="btn btn-secondary" id="btn-open-slides" type="button">生成 PPT 大纲</button>
+            <div class="pack-menu-wrap" id="studio-export-wrap">
+              <button class="btn btn-secondary dropdown-trigger-btn" id="studio-export-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>导出</span>
+                <svg class="pack-menu-chev" viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="pack-menu-pop studio-export-pop hidden" id="studio-export-pop" role="menu" aria-label="导出开题或汇报文稿">
+                <button class="pack-menu-item" id="btn-open-proposal" role="menuitem" type="button">
+                  <span>生成开题报告</span>
+                  <span class="pmi-right mono">.md</span>
+                </button>
+                <button class="pack-menu-item" id="btn-open-slides" role="menuitem" type="button">
+                  <span>生成 PPT 大纲</span>
+                  <span class="pmi-right mono">Marp</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -455,6 +477,13 @@
 
           <!-- Contextual frosted-glass bilingual concept / relation detail card (shown on click) -->
           <aside class="kg-focus-card hidden" id="evidence-dock" aria-live="polite"></aside>
+
+          <!-- Quiet bottom-left legend (auto-hidden when focus card is open) -->
+          <div class="kg-legend" id="kg-legend" role="note" aria-label="图谱节点图例">
+            <span class="kg-lg-item"><span class="kg-lg-swatch anchor"></span>核心方法/论文</span>
+            <span class="kg-lg-item"><span class="kg-lg-swatch leaf"></span>关联知识点</span>
+            <span class="kg-lg-item"><span class="kg-lg-swatch zone"></span>主题分簇</span>
+          </div>
 
           <!-- Subtle bottom-right zoom capsule (wheel zoom toward pointer works natively) -->
           <div class="kg-zoom-capsule" role="group" aria-label="画布缩放控制">
@@ -1109,6 +1138,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=4.2"></script>
+  <script src="/static/app.js?v=4.3"></script>
 </body>
 </html>

@@ -15,6 +15,10 @@
     papers: [],
     activePackId: "llm_agent",
     homeCategory: "ALL",
+    homeMentionIds: [],
+    homeMentionRange: null,
+    homeMentionItems: [],
+    homeMentionActiveIdx: 0,
     activePaperId: null,
     activeView: "home",
     leftOpen: window.innerWidth >= 1180,
@@ -62,6 +66,8 @@
     chatMessages: [],
     chatTurnCount: 0,
     chatActiveEvidences: [],
+    chatAbort: null,
+    chatStreamTimer: null,
     chatArxivMap: {},
     chatArtifactMap: {},
     exportDoc: null, // { kind, deckType, title, filename, markdown, meta }
@@ -511,6 +517,10 @@
     if (mLbl) mLbl.textContent = VIEW_LABELS[viewName] || "导航";
     setMobileNavOpen(false);
     hideCitePreview();
+    hideTooltip();
+    state.hoveredNode = null;
+    closeHomeMentionPop();
+    closeStudioExportMenu();
     $$(".view").forEach((sec) => {
       const isTarget = sec.id === `view-${viewName}`;
       sec.classList.toggle("active", isTarget);
@@ -1195,10 +1205,133 @@
     return { tabs, paperCat };
   }
 
+  function renderHomeMentionBar() {
+    const bar = $("#home-mention-bar");
+    if (!bar) return;
+    const validIds = state.homeMentionIds.filter((id) => state.papers.some((p) => p.id === id));
+    state.homeMentionIds = validIds;
+    if (!validIds.length) {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+      return;
+    }
+    bar.classList.remove("hidden");
+    bar.innerHTML = validIds
+      .map((id) => {
+        const idx = state.papers.findIndex((p) => p.id === id);
+        const p = state.papers[idx];
+        const tag = getPaperShortName(p) || getPaperDisplayLabel(p, 12);
+        return `<span class="home-mention-chip" data-mpid="${esc(id)}"><span class="hmc-idx mono">[${idx + 1}]</span><span>@${esc(tag)}</span><button class="hmc-remove" data-rm-mention="${esc(id)}" type="button" aria-label="移除 ${esc(tag)}">×</button></span>`;
+      })
+      .join("");
+    bar.onclick = (e) => {
+      const rm = e.target.closest("[data-rm-mention]");
+      if (!rm) return;
+      const pid = rm.dataset.rmMention;
+      state.homeMentionIds = state.homeMentionIds.filter((x) => x !== pid);
+      renderHomeMentionBar();
+      $("#home-prompt-input")?.focus();
+    };
+  }
+
+  function closeHomeMentionPop() {
+    const pop = $("#home-mention-pop");
+    if (pop) pop.classList.add("hidden");
+    state.homeMentionRange = null;
+    state.homeMentionItems = [];
+    state.homeMentionActiveIdx = 0;
+  }
+
+  function renderHomeMentionPopList() {
+    const pop = $("#home-mention-pop");
+    if (!pop) return;
+    const items = state.homeMentionItems || [];
+    if (!items.length) {
+      pop.innerHTML = `<div class="hmp-empty">未找到匹配的已导入论文</div>`;
+      pop.classList.remove("hidden");
+      return;
+    }
+    pop.innerHTML =
+      `<div class="hmp-head"><span>指定参与本次分析的论文</span><span class="mono">↑↓ · Enter</span></div>` +
+      items
+        .map(({ p, i }, li) => {
+          const shortName = getPaperShortName(p) || (p.title_zh || p.title || "").slice(0, 18);
+          const venue = formatVenueYear(p.venue, p.year);
+          const sub = p.title_zh || p.title || "";
+          const active = li === state.homeMentionActiveIdx;
+          return `<button class="hmp-item ${active ? "active" : ""}" data-mli="${li}" role="option" aria-selected="${active}" type="button">
+            <span class="hmp-idx mono">${i + 1}</span>
+            <span class="hmp-main">
+              <span class="hmp-top"><span class="hmp-name">${esc(shortName)}</span>${venue ? `<span class="hmp-venue mono">${esc(venue)}</span>` : ""}</span>
+              <span class="hmp-sub">${esc(sub)}</span>
+            </span>
+          </button>`;
+        })
+        .join("");
+    pop.classList.remove("hidden");
+    const activeEl = pop.querySelector(".hmp-item.active");
+    if (activeEl) activeEl.scrollIntoView({ block: "nearest" });
+  }
+
+  function updateHomeMentionPop() {
+    const ta = $("#home-prompt-input");
+    if (!ta || !state.papers.length) {
+      closeHomeMentionPop();
+      return;
+    }
+    const pos = ta.selectionStart ?? ta.value.length;
+    const before = ta.value.slice(0, pos);
+    const m = before.match(/(?:^|[\s，。？！；：,?!;:()（）])@([^\s@，。？！；：,?!;:()（）]{0,24})$/);
+    if (!m) {
+      closeHomeMentionPop();
+      return;
+    }
+    const query = (m[1] || "").trim().toLowerCase();
+    const atPos = pos - (m[1] || "").length - 1;
+    const matches = state.papers
+      .map((p, i) => ({ p, i }))
+      .filter(({ p, i }) => {
+        if (!query) return true;
+        const blob = `${i + 1} ${getPaperShortName(p) || ""} ${p.title || ""} ${p.title_zh || ""} ${(p.tags || []).join(" ")}`.toLowerCase();
+        return blob.includes(query);
+      })
+      .slice(0, 8);
+    state.homeMentionRange = { start: atPos, end: pos };
+    state.homeMentionItems = matches;
+    state.homeMentionActiveIdx = 0;
+    renderHomeMentionPopList();
+  }
+
+  function insertHomeMention(entry) {
+    const ta = $("#home-prompt-input");
+    if (!ta || !entry || !state.homeMentionRange) return;
+    const { p, i } = entry;
+    const label = getPaperShortName(p) || `[${i + 1}]`;
+    const token = `@${label} `;
+    const { start, end } = state.homeMentionRange;
+    ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
+    const nextPos = start + token.length;
+    ta.focus();
+    ta.setSelectionRange(nextPos, nextPos);
+    if (!state.homeMentionIds.includes(p.id)) {
+      state.homeMentionIds.push(p.id);
+    }
+    renderHomeMentionBar();
+    closeHomeMentionPop();
+  }
+
+  function closeStudioExportMenu() {
+    const pop = $("#studio-export-pop");
+    const btn = $("#studio-export-btn");
+    if (pop) pop.classList.add("hidden");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
   function renderHomePapers() {
     const grid = $("#home-paper-grid");
     const tabsEl = $("#home-cat-tabs");
     if (!grid) return;
+    renderHomeMentionBar();
 
     const { tabs, paperCat } = buildHomeCategories(state.papers);
     if (state.homeCategory !== "ALL" && !tabs.some((t) => t.key === state.homeCategory)) {
@@ -1244,28 +1377,88 @@
             ? `<span class="hpc-short">${esc(shortName)}</span><span class="hpc-title hpc-title-sub">${esc(p.title_zh || p.title)}</span>`
             : `<span class="hpc-title">${esc(p.title_zh || p.title)}</span>`;
           return `
-          <button class="home-paper-card ${selected ? "" : "unselected"}" data-open-paper="${esc(p.id)}" type="button">
+          <article class="home-paper-card ${selected ? "" : "unselected"}" data-open-paper="${esc(p.id)}" role="button" tabindex="0" aria-label="速读 ${esc(p.title_zh || p.title)}">
             <span class="hpc-meta">[${i + 1}] ${esc(formatVenueYear(p.venue, p.year))}</span>
             ${headingHtml}
             <span class="hpc-sub">${esc(snippet.slice(0, 52))}</span>
-          </button>`;
+            <div class="hpc-actions" role="group" aria-label="快捷操作">
+              <button class="hpc-act-btn" data-card-act="read" data-pid="${esc(p.id)}" type="button">速读</button>
+              <button class="hpc-act-btn pri" data-card-act="ask" data-pid="${esc(p.id)}" type="button">追问</button>
+              <button class="hpc-act-btn" data-card-act="compare" data-pid="${esc(p.id)}" type="button">对比</button>
+            </div>
+          </article>`;
         })
         .join("");
     }
-    grid.onclick = (e) => {
-      if (e.target.closest("#home-card-add")) {
-        openImportModal("upload");
+    const openHomePaper = async (pid, action = "read") => {
+      const target = state.papers.find((x) => x.id === pid);
+      if (!target) return;
+      state.activePaperId = pid;
+      if (action === "compare") {
+        if (target.selected === false) {
+          target.selected = true;
+          await fetch("/api/papers/select", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ paper_id: pid, selected: true }),
+          }).catch(() => {});
+          renderHomePapers();
+        }
+        renderLibraryList();
+        renderCompareMatrix();
+        switchView("compare");
+        requestAnimationFrame(() => {
+          const row = $(`#cmp-tbody tr[data-pid="${CSS.escape(pid)}"]`);
+          if (row) {
+            row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            row.classList.remove("cmp-row-flash");
+            void row.offsetWidth;
+            row.classList.add("cmp-row-flash");
+          }
+        });
         return;
       }
-      const card = e.target.closest("[data-open-paper]");
-      if (!card) return;
-      state.activePaperId = card.dataset.openPaper;
       state.paperDetailMode = "card";
+      if (action === "ask") {
+        state.chatScope = "current";
+        state.rightUserOverride = true;
+        renderLibraryList();
+        renderReadingCard();
+        renderAgentScope();
+        switchView("library");
+        state.rightOpen = true;
+        updateShellLayout();
+        $("#chat-input")?.focus();
+        return;
+      }
       state.rightOpen = false;
       state.rightUserOverride = false;
       renderLibraryList();
       renderReadingCard();
       switchView("library");
+    };
+    grid.onclick = (e) => {
+      if (e.target.closest("#home-card-add")) {
+        openImportModal("upload");
+        return;
+      }
+      const actBtn = e.target.closest("[data-card-act]");
+      if (actBtn) {
+        e.stopPropagation();
+        openHomePaper(actBtn.dataset.pid, actBtn.dataset.cardAct);
+        return;
+      }
+      const card = e.target.closest("[data-open-paper]");
+      if (!card) return;
+      openHomePaper(card.dataset.openPaper, "read");
+    };
+    grid.onkeydown = (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.target.closest("[data-card-act]")) return;
+      const card = e.target.closest("[data-open-paper]");
+      if (!card) return;
+      e.preventDefault();
+      openHomePaper(card.dataset.openPaper, "read");
     };
   }
 
@@ -1848,7 +2041,7 @@
         const mods = (p.modules || []).slice(0, 3).map((m) => `<span class="mini-tag">${esc(m)}</span>`).join(" ");
         const lim = (p.limitations || []).slice(0, 2).map((l) => `• ${esc(l)}`).join("<br/>");
         return `
-        <tr>
+        <tr data-pid="${esc(p.id)}">
           <td class="mono" style="font-weight:700;color:#1e4388;">[${i + 1}]</td>
           <td>
             <div style="font-weight:700;color:#18181b;">${esc(p.title_zh || p.title)}</div>
@@ -2336,6 +2529,8 @@
     $("#scierc-controls")?.classList.add("hidden");
     $("#kg-workspace-pane").classList.toggle("hidden", safeMode === "single");
     $("#single-extract-pane").classList.toggle("hidden", safeMode !== "single");
+    hideTooltip();
+    state.hoveredNode = null;
     const meta = $("#graph-stats-sub");
     if (safeMode === "single" && meta) {
       meta.textContent = "粘贴单句学术文本，抽取并核对 7 类逻辑关系";
@@ -2637,8 +2832,10 @@
     if (!state.kgPayload || (!state.selectedNode && !state.selectedTripleId)) {
       dock.classList.add("hidden");
       dock.innerHTML = "";
+      $("#kg-legend")?.classList.remove("hidden");
       return;
     }
+    $("#kg-legend")?.classList.add("hidden");
 
     const triples = getFilteredTriples();
     if (state.selectedNode) {
@@ -2848,12 +3045,12 @@
     const isAnchor = nd.isAnchor;
     const badgeExtra = isAnchor && nd.citeNum ? 24 : 0;
     const padX = 24;
-    const minW = isAnchor ? 156 : 134;
-    const maxW = isAnchor ? 210 : 212;
+    const minW = isAnchor ? 158 : 138;
+    const maxW = isAnchor ? 216 : 220;
 
     if (lang === "bi" && info.hasZh) {
-      const pSize = isAnchor ? 12.8 : 12.1;
-      const sSize = isAnchor ? 10.0 : 9.1;
+      const pSize = isAnchor ? 12.9 : 12.2;
+      const sSize = isAnchor ? 10.4 : 10.0;
       const subRaw = nd.isGlobalHub ? `${info.en} · 核心` : info.en;
       const primary = trimToPx(info.zh, pSize, maxW - padX - badgeExtra);
       const secondary = trimToPx(subRaw, sSize, maxW - padX);
@@ -3624,7 +3821,7 @@
               "text-anchor": "middle",
               "font-size": nd.sSize,
               "font-weight": nd.isAnchor ? 600 : 400,
-              fill: nd.isAnchor ? theme.anchorStroke : "#64748b",
+              fill: nd.isAnchor ? theme.anchorStroke : "#4b5563",
               "font-family": UI_FONT,
             },
             nd.secondary
@@ -4378,10 +4575,14 @@
       new ResizeObserver(handleViewportSync).observe(document.documentElement);
     }
 
+    window.addEventListener("blur", hideTooltip);
+
     // Command Stage Home (Option C Entry -> Drills into Option A Workspace)
     const submitHomePrompt = () => {
+      closeHomeMentionPop();
       const ta = $("#home-prompt-input");
       const text = (ta?.value || "").trim();
+      const mentioned = state.homeMentionIds.filter((id) => state.papers.some((p) => p.id === id));
       if (!text) {
         state.chatScope = "selected";
         renderAgentScope();
@@ -4393,21 +4594,72 @@
         return;
       }
       ta.value = "";
-      state.chatScope = "selected";
+      state.homeMentionIds = [];
+      renderHomeMentionBar();
+      let scope = "selected";
+      if (mentioned.length === 1) {
+        state.activePaperId = mentioned[0];
+        scope = "current";
+        renderLibraryList();
+        renderReadingCard();
+      }
+      state.chatScope = scope;
       renderAgentScope();
       state.rightUserOverride = true;
       switchView("library");
       state.rightOpen = true;
       updateShellLayout();
-      sendAgentChat(text, "selected");
+      sendAgentChat(text, scope, mentioned.length ? mentioned : null);
     };
     $("#home-btn-send").onclick = submitHomePrompt;
-    $("#home-prompt-input").onkeydown = (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        submitHomePrompt();
-      }
-    };
+    const homeTa = $("#home-prompt-input");
+    const mentionPop = $("#home-mention-pop");
+    if (homeTa) {
+      homeTa.addEventListener("input", updateHomeMentionPop);
+      homeTa.addEventListener("click", updateHomeMentionPop);
+      homeTa.onkeydown = (e) => {
+        const popOpen = mentionPop && !mentionPop.classList.contains("hidden");
+        if (popOpen && state.homeMentionItems.length) {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            state.homeMentionActiveIdx = (state.homeMentionActiveIdx + 1) % state.homeMentionItems.length;
+            renderHomeMentionPopList();
+            return;
+          }
+          if (e.key === "ArrowUp") {
+            e.preventDefault();
+            state.homeMentionActiveIdx = (state.homeMentionActiveIdx - 1 + state.homeMentionItems.length) % state.homeMentionItems.length;
+            renderHomeMentionPopList();
+            return;
+          }
+          if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing) {
+            e.preventDefault();
+            insertHomeMention(state.homeMentionItems[state.homeMentionActiveIdx]);
+            return;
+          }
+          if (e.key === "Escape") {
+            e.preventDefault();
+            closeHomeMentionPop();
+            return;
+          }
+        }
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          submitHomePrompt();
+        }
+      };
+    }
+    if (mentionPop) {
+      mentionPop.onmousedown = (e) => e.preventDefault();
+      mentionPop.onclick = (e) => {
+        const btn = e.target.closest("[data-mli]");
+        if (!btn) return;
+        insertHomeMention(state.homeMentionItems[Number(btn.dataset.mli)]);
+      };
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest("#home-composer-wrap")) closeHomeMentionPop();
+      });
+    }
     $("#home-btn-upload").onclick = () => openImportModal("upload");
     $("#home-btn-arxiv").onclick = () => openImportModal("arxiv");
     const homeHeadAdd = $("#home-head-add");
@@ -4474,11 +4726,17 @@
     $$("#qa-mode-switcher .seg-btn").forEach((b) => (b.onclick = () => switchQaMode(b.dataset.qamode)));
     $("#btn-toggle-toolbox").onclick = () => $("#agent-toolbox").classList.toggle("hidden");
     $("#btn-reset-chat").onclick = resetAgentChat;
-    $("#btn-send-chat").onclick = () => sendAgentChat();
-    $("#chat-input").onkeydown = (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
+    $("#btn-send-chat").onclick = () => {
+      if (state.chatAbort) {
+        stopAgentChat();
+      } else {
         sendAgentChat();
+      }
+    };
+    $("#chat-input").onkeydown = (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        if (!state.chatAbort) sendAgentChat();
       }
     };
     const chatPromptsEl = $("#chat-prompts");
@@ -4509,8 +4767,24 @@
     $$("#studio-switcher .seg-btn").forEach((b) => (b.onclick = () => switchStudioMode(b.dataset.studio)));
     $("#btn-mine-ideas").onclick = runIdeaMining;
     $("#idea-focus-input").onkeydown = (e) => { if (e.key === "Enter") runIdeaMining(); };
-    $("#btn-open-proposal").onclick = () => openExportGenerator("proposal");
-    $("#btn-open-slides").onclick = () => openExportGenerator("slides", "group_meeting");
+    const studioExpBtn = $("#studio-export-btn");
+    const studioExpPop = $("#studio-export-pop");
+    if (studioExpBtn && studioExpPop) {
+      studioExpBtn.onclick = (e) => {
+        e.stopPropagation();
+        const willOpen = studioExpPop.classList.contains("hidden");
+        studioExpPop.classList.toggle("hidden", !willOpen);
+        studioExpBtn.setAttribute("aria-expanded", String(willOpen));
+      };
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest("#studio-export-wrap")) closeStudioExportMenu();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeStudioExportMenu();
+      });
+    }
+    $("#btn-open-proposal").onclick = () => { closeStudioExportMenu(); openExportGenerator("proposal"); };
+    $("#btn-open-slides").onclick = () => { closeStudioExportMenu(); openExportGenerator("slides", "group_meeting"); };
 
     // Export Preview Modal
     $("#close-export-btn").onclick = () => $("#export-modal").classList.add("hidden");
@@ -4712,7 +4986,6 @@
       if (cb.checked) state.enabledTools.add(cb.dataset.tool);
       else state.enabledTools.delete(cb.dataset.tool);
       if (cnt) cnt.textContent = `${state.enabledTools.size}/${state.agentTools.length}`;
-      if (homeCnt) homeCnt.textContent = `${state.enabledTools.size} 工具已就绪`;
     };
   }
 
@@ -4799,12 +5072,133 @@
     focusCitedPaperInCenter(citeNum);
   }
 
+  function setChatStreamingUi(streaming) {
+    const btn = $("#btn-send-chat");
+    const memPill = $("#chat-mem-pill");
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.toggle("btn-stop", streaming);
+      btn.classList.toggle("btn-primary", !streaming);
+      btn.innerHTML = streaming ? `<span class="stop-sq" aria-hidden="true"></span><span>停止</span>` : "发送";
+      btn.title = streaming ? "中止当前回答生成" : "发送消息 (Enter)";
+      btn.setAttribute("aria-label", streaming ? "停止生成" : "发送消息");
+    }
+    if (memPill) {
+      memPill.textContent = streaming
+        ? "正在实时生成回答…"
+        : state.chatTurnCount > 0
+        ? `会话记忆 ${state.chatTurnCount} 轮`
+        : "Ctrl+K 随时呼出";
+    }
+  }
+
+  function stopAgentChat() {
+    if (state.chatAbort) {
+      try { state.chatAbort.abort(); } catch (_) {}
+      state.chatAbort = null;
+    }
+  }
+
+  function renderLiveTraceHtml(m) {
+    const steps = m.steps || [];
+    const elapsedSec = ((Date.now() - (m.startedAt || Date.now())) / 1000).toFixed(1);
+    const stepRows = steps
+      .map(
+        (s) => `
+      <div class="lt-step">
+        <span class="lt-step-l">
+          <span class="${s.ok !== false ? "lt-ic-ok" : "lt-ic-bad"}">${s.ok !== false ? "✓" : "✕"}</span>
+          <span>${esc(s.thought || s.tool_zh || s.tool)}</span>
+        </span>
+        <span class="lt-ms mono">${s.ms >= 1000 ? `${(s.ms / 1000).toFixed(1)}s` : `${s.ms} ms`}</span>
+      </div>`
+      )
+      .join("");
+    const activeLabel = m.activeStep || m.statusLabel || "正在准备检索与分析…";
+    const activeRow = `
+      <div class="lt-step active">
+        <span class="lt-step-l">
+          <span class="lt-ic-run" aria-hidden="true">●</span>
+          <span>${esc(activeLabel)}</span>
+        </span>
+        <span class="lt-ms mono">进行中</span>
+      </div>`;
+    const thoughtHtml = m.reasoning
+      ? `<div class="lt-thought">${esc(m.reasoning)}</div>`
+      : "";
+    return `
+      <div class="live-trace" aria-live="polite">
+        <div class="lt-head">
+          <span class="lt-head-l"><span class="lt-pulse" aria-hidden="true"></span><span>执行与思考过程（完成后自动折叠）</span></span>
+          <span class="lt-elapsed mono" data-lt-timer>${elapsedSec}s</span>
+        </div>
+        ${stepRows}
+        ${activeRow}
+        ${thoughtHtml}
+      </div>`;
+  }
+
+  function renderAssistantBodyHtml(m) {
+    const genericSecs = new Set(["中文速读摘要 (TL;DR)", "原始摘要 (Abstract)", "摘要"]);
+    const isOfflineLookup =
+      !m.streaming &&
+      String(m.engine_used || "").includes("离线") &&
+      (m.steps || []).length === 1 &&
+      m.steps[0]?.tool === "search_paper_sections" &&
+      (m.evidences || []).length >= 2 &&
+      !m.artifacts?.length &&
+      !m.arxiv_candidates?.length &&
+      !m.extracted_triple;
+
+    if (isOfflineLookup) {
+      const leadMatch = String(m.content || "").match(/^([^\n]+)/);
+      const leadHtml = leadMatch ? `<p style="margin:0 0 6px;">${renderSimpleMarkdown(leadMatch[1], true).replace(/^<p>|<\/p>$/g, "")}</p>` : "";
+      const cards = m.evidences
+        .map((ev, ei) => {
+          const cleanTxt = String(ev.text || "").replace(/\s*\n+\s*/g, "；").trim();
+          const sec = String(ev.section || "").trim();
+          const secTag = sec && !genericSecs.has(sec) ? `<span class="ag-ev-sec">· ${esc(sec)}</span>` : "";
+          const title = ev.title || `文献 [${ev.cite}]`;
+          return `
+          <details class="ag-ev-card" ${ei === 0 ? "open" : ""}>
+            <summary>
+              <span class="ag-ev-head">
+                <span class="ag-ev-title">
+                  <button class="cite-chip" data-cite="${esc(ev.cite)}" type="button">[${esc(ev.cite)}]</button>
+                  <span>${esc(title)}</span>
+                  ${secTag}
+                </span>
+                <span class="ag-ev-preview">${esc(cleanTxt.slice(0, 62))}${cleanTxt.length > 62 ? "…" : ""}</span>
+              </span>
+              <svg class="ag-ev-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+            </summary>
+            <div class="ag-ev-body">${esc(cleanTxt)}</div>
+          </details>`;
+        })
+        .join("");
+      return `${leadHtml}<div class="ag-ev-stack">${cards}</div><div class="ag-ev-tip">在右上角点击「模型 API」接入在线大模型后，可进行更深入的语义综合与对比改写。</div>`;
+    }
+
+    const baseHtml = m.content ? renderSimpleMarkdown(m.content, true) : "";
+    if (m.streaming) {
+      if (!baseHtml) return "";
+      const withCursor = baseHtml.replace(/(<\/(?:p|li|h[1-6]|blockquote)>)\s*$/i, `<span class="stream-cursor" aria-hidden="true"></span>$1`);
+      return withCursor === baseHtml ? `${baseHtml}<span class="stream-cursor" aria-hidden="true"></span>` : withCursor;
+    }
+    const stoppedNote = m.stopped ? `<div class="stream-stopped-note">已停止生成（已保留当前输出内容）。</div>` : "";
+    return `${baseHtml}${stoppedNote}`;
+  }
+
   function renderChatThread() {
     const box = $("#chat-thread");
     if (!box) return;
     const memPill = $("#chat-mem-pill");
     if (memPill) {
-      memPill.textContent = state.chatTurnCount > 0 ? `会话记忆 ${state.chatTurnCount} 轮` : "Ctrl+K 随时呼出";
+      memPill.textContent = state.chatAbort
+        ? "正在实时生成回答…"
+        : state.chatTurnCount > 0
+        ? `会话记忆 ${state.chatTurnCount} 轮`
+        : "Ctrl+K 随时呼出";
     }
     if (!state.chatMessages.length) {
       const p0 = getPaperDisplayLabel(state.papers[0], 14);
@@ -4857,14 +5251,23 @@
         const steps = m.steps || [];
         const allOk = steps.every((s) => s.ok !== false);
         const stepLabels = steps.map((s) => esc(s.tool_zh)).join(" · ");
-        const traceHtml = steps.length
+        const savedReasoningHtml = m.reasoning ? `<div class="trace-reasoning">${esc(m.reasoning)}</div>` : "";
+        const traceSummary = steps.length
+          ? `已完成 ${steps.length} 步调用 · ${stepLabels}`
+          : m.reasoning
+          ? "查看模型思考过程"
+          : "";
+        const traceHtml = m.streaming
+          ? renderLiveTraceHtml(m)
+          : steps.length || m.reasoning
           ? `<details class="trace-box">
-              <summary title="${stepLabels}">
+              <summary title="${stepLabels || "思考过程"}">
                 <span class="trace-dot ${allOk ? "" : "warn"}" aria-hidden="true"></span>
-                <span class="trace-summary-text">已完成 ${steps.length} 步调用 · ${stepLabels}</span>
+                <span class="trace-summary-text">${traceSummary}</span>
                 <svg class="trace-chev" viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
               </summary>
               <div class="trace-steps">
+                ${savedReasoningHtml}
                 ${steps
                   .map((s) => {
                     const argStr = Object.keys(s.params || {}).length ? JSON.stringify(s.params) : "";
@@ -4943,10 +5346,10 @@
           : "";
 
         return `
-        <div class="chat-msg assistant" data-mi="${mi}">
+        <div class="chat-msg assistant ${m.streaming ? "is-streaming" : ""}" data-mi="${mi}">
           <div class="chat-bubble">
             ${traceHtml}
-            <div class="md-body">${renderSimpleMarkdown(m.content, true)}</div>
+            <div class="md-body">${renderAssistantBodyHtml(m)}</div>
             ${tripleHtml}
             ${artHtml}
             ${arxivHtml}
@@ -4960,6 +5363,8 @@
     box.onclick = async (e) => {
       const citeBtn = e.target.closest(".cite-chip");
       if (citeBtn) {
+        e.preventDefault();
+        e.stopPropagation();
         const msgEl = citeBtn.closest(".chat-msg[data-mi]");
         if (msgEl) {
           const msgObj = state.chatMessages[Number(msgEl.dataset.mi)];
@@ -5029,7 +5434,10 @@
     };
   }
 
-  async function sendAgentChat(presetText = null, scopeOverride = null) {
+  async function sendAgentChat(presetText = null, scopeOverride = null, explicitPaperIds = null) {
+    if (state.chatAbort) {
+      stopAgentChat();
+    }
     if (scopeOverride === "current" || scopeOverride === "selected") {
       state.chatScope = scopeOverride;
       renderAgentScope();
@@ -5038,67 +5446,211 @@
     const msg = (presetText !== null ? presetText : inp.value).trim();
     if (!msg) return;
     inp.value = "";
-    const btn = $("#btn-send-chat");
-    btn.disabled = true;
-    btn.textContent = "思考中...";
+
+    const targetPaperIds =
+      Array.isArray(explicitPaperIds) && explicitPaperIds.length
+        ? explicitPaperIds
+        : getAgentScopePapers().map((p) => p.id);
+
+    const controller = new AbortController();
+    state.chatAbort = controller;
+    setChatStreamingUi(true);
+
+    const assistantMsg = {
+      role: "assistant",
+      content: "",
+      reasoning: "",
+      steps: [],
+      activeStep: "",
+      statusLabel: "正在分析问题并准备检索…",
+      evidences: [],
+      arxiv_candidates: [],
+      artifacts: [],
+      extracted_triple: null,
+      streaming: true,
+      stopped: false,
+      startedAt: Date.now(),
+    };
     state.chatMessages.push({ role: "user", content: msg });
+    state.chatMessages.push(assistantMsg);
     renderChatThread();
 
-    try {
-      const resp = await fetch("/api/agent/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: msg,
-          session_id: state.chatSessionId || undefined,
-          paper_ids: getAgentScopePapers().map((p) => p.id),
-          enabled_tools: Array.from(state.enabledTools),
-        }),
-      });
-      const res = await resp.json();
-      if (!res.ok) {
-        state.chatMessages.push({ role: "assistant", content: `执行失败：${res.error || "未知错误"}`, steps: [], engine_used: "提示", ms: 0 });
+    if (state.chatStreamTimer) clearInterval(state.chatStreamTimer);
+    state.chatStreamTimer = setInterval(() => {
+      const el = $("#chat-thread [data-lt-timer]");
+      if (el) el.textContent = `${((Date.now() - assistantMsg.startedAt) / 1000).toFixed(1)}s`;
+    }, 150);
+
+    let rafId = 0;
+    const scheduleRender = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
         renderChatThread();
-        return;
-      }
+      });
+    };
+
+    const applyFinalPayload = (res) => {
       state.chatSessionId = res.session_id || state.chatSessionId;
       state.chatTurnCount = res.turn || state.chatTurnCount + 1;
-      state.chatMessages.push({
-        role: "assistant",
-        content: res.answer_md,
-        steps: res.steps || [],
-        evidences: res.evidences || [],
-        arxiv_candidates: res.arxiv_candidates || [],
-        artifacts: res.artifacts || [],
-        extracted_triple: res.extracted_triple || null,
-        engine_used: res.engine_used,
-        ms: res.ms,
-      });
-      renderChatThread();
-      renderChatEvidences(res.evidences || []);
+      assistantMsg.streaming = false;
+      assistantMsg.activeStep = "";
+      assistantMsg.content = res.answer_md ?? assistantMsg.content;
+      assistantMsg.reasoning = res.reasoning ?? assistantMsg.reasoning;
+      assistantMsg.steps = res.steps || assistantMsg.steps;
+      assistantMsg.evidences = res.evidences || [];
+      assistantMsg.arxiv_candidates = res.arxiv_candidates || [];
+      assistantMsg.artifacts = res.artifacts || [];
+      assistantMsg.extracted_triple = res.extracted_triple || null;
+      assistantMsg.engine_used = res.engine_used;
+      assistantMsg.ms = res.ms;
+      renderChatEvidences(assistantMsg.evidences);
       const badge = $("#chat-cite-badge");
       const hint = $("#chat-cite-hint");
       if (res.citation_check?.cited?.length) {
-        badge.classList.remove("hidden", "ok", "bad", "neutral");
-        badge.classList.add(res.citation_check.ok ? "ok" : "bad");
-        badge.textContent = res.citation_check.ok
-          ? `引用核验通过 (${res.citation_check.valid.length} 篇)`
-          : `越界引用 [${res.citation_check.invalid.join(",")}]`;
+        badge?.classList.remove("hidden", "ok", "bad", "neutral");
+        badge?.classList.add(res.citation_check.ok ? "ok" : "bad");
+        if (badge) {
+          badge.textContent = res.citation_check.ok
+            ? `引用核验通过 (${res.citation_check.valid.length} 篇)`
+            : `越界引用 [${res.citation_check.invalid.join(",")}]`;
+        }
         hint?.classList.add("hidden");
       } else {
-        badge.classList.add("hidden");
+        badge?.classList.add("hidden");
         hint?.classList.remove("hidden");
       }
+    };
+
+    const reqBody = JSON.stringify({
+      message: msg,
+      session_id: state.chatSessionId || undefined,
+      paper_ids: targetPaperIds,
+      enabled_tools: Array.from(state.enabledTools),
+    });
+
+    try {
+      const resp = await fetch("/api/agent/chat/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: reqBody,
+        signal: controller.signal,
+      });
+
+      const ctype = (resp.headers.get("Content-Type") || "").toLowerCase();
+      if (!resp.ok || !resp.body || !ctype.includes("text/event-stream")) {
+        // Fallback smoothly to synchronous endpoint if stream proxy is unavailable
+        const fb = await fetch("/api/agent/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: reqBody,
+          signal: controller.signal,
+        });
+        const res = await fb.json();
+        if (!res.ok) {
+          assistantMsg.streaming = false;
+          assistantMsg.content = `执行失败：${res.error || "未知错误"}`;
+        } else {
+          applyFinalPayload(res);
+        }
+        return;
+      }
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let gotDone = false;
+
+      const handleEvent = (ev) => {
+        if (!ev || typeof ev !== "object") return;
+        if (ev.type === "status") {
+          assistantMsg.statusLabel = ev.label || assistantMsg.statusLabel;
+          assistantMsg.activeStep = "";
+          scheduleRender();
+        } else if (ev.type === "step_start") {
+          assistantMsg.activeStep = ev.thought || `正在执行 ${ev.tool_zh || ev.tool}…`;
+          scheduleRender();
+        } else if (ev.type === "step" && ev.step) {
+          assistantMsg.steps.push(ev.step);
+          assistantMsg.activeStep = "";
+          scheduleRender();
+        } else if (ev.type === "thought" && ev.delta) {
+          assistantMsg.reasoning += ev.delta;
+          scheduleRender();
+        } else if (ev.type === "delta" && ev.delta) {
+          assistantMsg.content += ev.delta;
+          scheduleRender();
+        } else if (ev.type === "reset") {
+          assistantMsg.steps = [];
+          assistantMsg.reasoning = "";
+          assistantMsg.content = "";
+          assistantMsg.activeStep = "";
+          assistantMsg.statusLabel = "正在切换至本地文献工具继续分析…";
+          scheduleRender();
+        } else if (ev.type === "error") {
+          gotDone = true;
+          assistantMsg.streaming = false;
+          assistantMsg.content = `执行失败：${ev.error || "未知错误"}`;
+        } else if (ev.type === "done" && ev.payload) {
+          gotDone = true;
+          applyFinalPayload(ev.payload);
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let sepIdx;
+        while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
+          const rawBlock = buffer.slice(0, sepIdx);
+          buffer = buffer.slice(sepIdx + 2);
+          const dataLines = rawBlock
+            .split(/\r?\n/)
+            .filter((ln) => ln.startsWith("data:"))
+            .map((ln) => ln.slice(5).trim());
+          if (!dataLines.length) continue;
+          const payloadStr = dataLines.join("\n");
+          if (payloadStr === "[DONE]") break;
+          try {
+            handleEvent(JSON.parse(payloadStr));
+          } catch (_) {}
+        }
+      }
+      if (!gotDone) {
+        assistantMsg.streaming = false;
+        assistantMsg.activeStep = "";
+        if (!assistantMsg.content) assistantMsg.content = "响应已提前结束，请重试。";
+      }
     } catch (err) {
-      state.chatMessages.push({ role: "assistant", content: `请求异常：${err.message}`, steps: [], engine_used: "错误", ms: 0 });
-      renderChatThread();
+      assistantMsg.streaming = false;
+      assistantMsg.activeStep = "";
+      if (err && err.name === "AbortError") {
+        assistantMsg.stopped = true;
+        if (!assistantMsg.content) {
+          assistantMsg.content = "已中止本次提问。";
+          assistantMsg.stopped = false;
+        }
+      } else {
+        assistantMsg.content = `请求异常：${err.message}`;
+      }
     } finally {
-      btn.disabled = false;
-      btn.textContent = "发送";
+      if (rafId) cancelAnimationFrame(rafId);
+      if (state.chatStreamTimer) {
+        clearInterval(state.chatStreamTimer);
+        state.chatStreamTimer = null;
+      }
+      if (state.chatAbort === controller) {
+        state.chatAbort = null;
+      }
+      assistantMsg.streaming = false;
+      setChatStreamingUi(false);
+      renderChatThread();
     }
   }
 
   async function resetAgentChat() {
+    stopAgentChat();
     if (state.chatSessionId) {
       await fetch("/api/agent/sessions/reset", {
         method: "POST",
