@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SciGraph · 科研论文阅读、综述与开题创新助手</title>
-  <link rel="stylesheet" href="/static/styles.css?v=4.6" />
+  <link rel="stylesheet" href="/static/styles.css?v=4.7" />
 </head>
 <body>
   <!-- Sticky Slim Single-Row Header (48px) -->
@@ -27,6 +27,10 @@
           </span>
           <span class="brand-name">SciGraph <span class="version-tag">v4.0</span></span>
         </button>
+        <button class="tech-back-btn hidden" id="btn-tech-back" type="button" aria-label="返回上一页">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <span id="tech-back-label">返回</span>
+        </button>
         <div class="mobile-nav-wrap" id="mobile-nav-wrap">
           <button class="mobile-nav-btn" id="btn-mobile-nav" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="mobile-nav-pop" aria-label="打开页面导航菜单">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
@@ -38,8 +42,9 @@
             <button class="mnav-item" data-view="compare" role="menuitem" type="button">论文对比</button>
             <button class="mnav-item" data-view="studio" role="menuitem" type="button">创新点挖掘</button>
             <button class="mnav-item" data-view="graph" role="menuitem" type="button">关系图谱</button>
-            <button class="mnav-item" data-view="tech" role="menuitem" type="button">技术实测</button>
             <button class="mnav-item" data-view="guide" role="menuitem" type="button">使用指南</button>
+            <div class="mnav-divider" role="separator"></div>
+            <button class="mnav-item mnav-item-sub" data-view="tech" role="menuitem" type="button">技术实测 →</button>
           </nav>
         </div>
       </div>
@@ -50,15 +55,18 @@
         <button class="nav-tab" data-view="compare" role="tab" aria-selected="false" type="button">论文对比</button>
         <button class="nav-tab" data-view="studio" role="tab" aria-selected="false" type="button">创新点挖掘</button>
         <button class="nav-tab" data-view="graph" role="tab" aria-selected="false" type="button">关系图谱</button>
-        <button class="nav-tab" data-view="tech" role="tab" aria-selected="false" type="button">技术实测</button>
         <button class="nav-tab" data-view="guide" role="tab" aria-selected="false" type="button">使用指南</button>
       </nav>
+      <div class="topbar-page-title hidden" id="topbar-page-title">技术实测</div>
 
       <div class="topbar-actions">
-        <button class="engine-pill tone-neutral" id="open-config-btn" type="button" title="配置在线大模型 API 或本地推理接口">
-          <svg class="engine-api-icon" id="header-api-icon" viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
-          <span class="status-dot hidden" id="header-status-dot"></span>
-          <span id="header-status-text">模型 API</span>
+        <button class="topbar-link-btn" id="open-tech-btn" type="button" title="打开技术实测独立页面">
+          <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>技术实测</span>
+        </button>
+        <button class="engine-pill tone-neutral" id="open-config-btn" type="button" title="切换运行模式：离线 / 在线 / 本地">
+          <span class="status-dot" id="header-status-dot" aria-hidden="true"></span>
+          <span id="header-status-text">离线</span>
         </button>
         <button class="rail-toggle rail-toggle-agent hidden" id="btn-toggle-right" type="button" title="收起或展开科研 Agent 面板 (Ctrl+K)" aria-label="收起或展开科研 Agent 面板" aria-expanded="true">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
@@ -885,16 +893,16 @@
             <h2 class="guide-h2" id="guide-modes-heading">三种运行模式怎么选</h2>
             <div class="guide-modes">
               <div class="guide-mode-col">
-                <h3 class="guide-h3">离线模式</h3>
+                <h3 class="guide-h3">离线</h3>
                 <p>无需显卡和接口密钥，内置规则流程即可完整体验速读、对比、图谱与导出，适合初次熟悉界面或离线环境。</p>
               </div>
               <div class="guide-mode-col">
-                <h3 class="guide-h3">在线 API <span class="guide-rec">推荐</span></h3>
-                <p>点击顶栏状态按钮即可配置通义千问、魔搭 API、DeepSeek 或兼容接口，适合日常写综述与开题。密钥仅驻留当前内存，不会写入磁盘。</p>
+                <h3 class="guide-h3">在线 <span class="guide-rec">推荐</span></h3>
+                <p>点击顶栏运行模式按钮切换至「在线」，填入通义千问、魔搭 API、DeepSeek 或兼容接口密钥即可启用深度分析（密钥仅驻留当前内存，不写入磁盘）。</p>
               </div>
               <div class="guide-mode-col">
-                <h3 class="guide-h3">本地显卡模式</h3>
-                <p>在配备 NVIDIA GPU 的机器上运行微调 Qwen2.5-7B 与 vLLM FP8 后自动连接，速度与准确率数据见「技术实测」。</p>
+                <h3 class="guide-h3">本地</h3>
+                <p>在配备 NVIDIA GPU 的机器上运行本地兼容接口（如微调 Qwen2.5-7B + vLLM FP8），速度与准确率见 <button class="guide-inline-link" data-goto="tech" type="button">技术实测 →</button>。</p>
               </div>
             </div>
           </section>
@@ -1062,40 +1070,47 @@
     <div class="modal-dialog">
       <div class="modal-head">
         <div>
-          <h3 id="modal-title">切换 AI 运行方式（无需显卡也能用）</h3>
-          <p class="modal-sub">离线模式可完整体验；填入通义千问 / DeepSeek 密钥即可解锁深度 AI 总结、问答、综述改写与创新点生成。</p>
+          <h3 id="modal-title">运行模式</h3>
+          <p class="modal-sub">按当前环境直接切换离线、在线或本地状态。</p>
         </div>
         <button class="icon-btn" id="close-config-btn" type="button" aria-label="关闭">✕</button>
       </div>
       <div class="modal-body">
-        <div class="mono-label" style="margin-bottom:8px;">一键选择常用方案</div>
-        <div class="preset-btn-row">
-          <button class="preset-opt" data-preset="auto" type="button">自动判断</button>
-          <button class="preset-opt" data-preset="demo" type="button">离线模式（0 费用）</button>
-          <button class="preset-opt" data-preset="qwen" type="button">通义千问（推荐）</button>
-          <button class="preset-opt" data-preset="modelscope" type="button">魔搭 API</button>
-          <button class="preset-opt" data-preset="deepseek" type="button">DeepSeek API</button>
-          <button class="preset-opt" data-preset="vllm" type="button">AutoDL 本地显卡</button>
+        <input type="hidden" id="cfg-mode" value="demo" />
+        <div class="segmented cfg-mode-seg" id="cfg-mode-seg" role="tablist" aria-label="运行模式切换">
+          <button class="seg-btn active" data-mode="demo" role="tab" aria-selected="true" type="button">
+            <span class="mode-seg-dot dot-offline" aria-hidden="true"></span>
+            <span>离线</span>
+          </button>
+          <button class="seg-btn" data-mode="api" role="tab" aria-selected="false" type="button">
+            <span class="mode-seg-dot dot-online" aria-hidden="true"></span>
+            <span>在线</span>
+          </button>
+          <button class="seg-btn" data-mode="vllm" role="tab" aria-selected="false" type="button">
+            <span class="mode-seg-dot dot-local" aria-hidden="true"></span>
+            <span>本地</span>
+          </button>
         </div>
-        <div class="form-grid">
-          <label class="form-field full">
-            <span>运行模式</span>
-            <select id="cfg-mode">
-              <option value="auto">自动检测</option>
-              <option value="demo">离线演示（不联网、不要密钥）</option>
-              <option value="api">云端在线 API（通义千问 / DeepSeek）</option>
-              <option value="vllm">本地 vLLM FP8 显卡服务</option>
-            </select>
-          </label>
+        <p class="cfg-mode-note" id="cfg-offline-note">不联网、无需密钥或显卡，直接使用内置规则流程与示例库体验速读、对比、图谱与导出。</p>
+        <div class="cfg-online-presets hidden" id="cfg-online-presets">
+          <div class="mono-label" style="margin-bottom:7px;">常用在线接口</div>
+          <div class="preset-btn-row" style="margin-bottom:0;">
+            <button class="preset-opt" data-preset="qwen" type="button">通义千问（推荐）</button>
+            <button class="preset-opt" data-preset="modelscope" type="button">魔搭 API</button>
+            <button class="preset-opt" data-preset="deepseek" type="button">DeepSeek</button>
+          </div>
+        </div>
+        <p class="cfg-mode-note hidden" id="cfg-local-note">连接本机或局域网 OpenAI 兼容服务（如 vLLM FP8 / llama.cpp / Ollama）。</p>
+        <div class="form-grid hidden" id="cfg-conn-fields">
           <label class="form-field full"><span>模型名称</span><input id="cfg-model" type="text" placeholder="如 qwen-plus / deepseek-chat / Qwen/Qwen2.5-72B-Instruct" /></label>
           <label class="form-field full"><span>接口地址 (API URL)</span><input id="cfg-url" type="text" /></label>
-          <label class="form-field full"><span>访问密钥 (API Key，仅暂存内存，不写入代码)</span><input id="cfg-key" type="password" autocomplete="off" placeholder="sk-..." /></label>
+          <label class="form-field full"><span id="cfg-key-label">访问密钥 (API Key，仅暂存内存，不写入代码)</span><input id="cfg-key" type="password" autocomplete="off" placeholder="sk-..." /></label>
         </div>
         <div class="runtime-diag" id="modal-diag"></div>
         <div class="test-msg hidden" id="cfg-test-msg"></div>
       </div>
       <div class="modal-foot">
-        <button class="btn btn-secondary" id="btn-test-conn" type="button">测试是否连通</button>
+        <button class="btn btn-secondary hidden" id="btn-test-conn" type="button">测试连接</button>
         <div class="modal-foot-right">
           <button class="btn btn-ghost" id="btn-cancel-cfg" type="button">取消</button>
           <button class="btn btn-primary" id="btn-save-cfg" type="button">保存并应用</button>
@@ -1138,6 +1153,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=4.6"></script>
+  <script src="/static/app.js?v=4.7"></script>
 </body>
 </html>

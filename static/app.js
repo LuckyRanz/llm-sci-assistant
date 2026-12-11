@@ -440,8 +440,10 @@
   let homeMotionController = null;
 
   function isFullCanvasView(viewName) {
-    return viewName === "home" || viewName === "guide";
+    return viewName === "home" || viewName === "guide" || viewName === "tech";
   }
+
+  let lastNonTechView = "home";
 
   const VIEW_LABELS = {
     home: "首页",
@@ -529,9 +531,18 @@
     if (!VALID_VIEWS.includes(viewName)) viewName = "home";
     if (updateHash === true) userNavigated = true;
     const prevView = state.activeView;
+    const isTech = viewName === "tech";
+    if (!isTech) lastNonTechView = viewName;
     const isFull = isFullCanvasView(viewName);
     const enteringWs = isFullCanvasView(prevView) && !isFull;
     state.activeView = viewName;
+    document.body.classList.toggle("standalone-tech", isTech);
+    const techBackBtn = $("#btn-tech-back");
+    const techBackLbl = $("#tech-back-label");
+    const pageTitleEl = $("#topbar-page-title");
+    if (techBackBtn) techBackBtn.classList.toggle("hidden", !isTech);
+    if (techBackLbl) techBackLbl.textContent = `返回${VIEW_LABELS[lastNonTechView] || "首页"}`;
+    if (pageTitleEl) pageTitleEl.classList.toggle("hidden", !isTech);
     $$(".nav-tab").forEach((btn) => {
       const active = btn.dataset.view === viewName;
       btn.classList.toggle("active", active);
@@ -927,34 +938,112 @@
   }
 
   // -------------------- Status & Engine Config Modal --------------------
+  const ENGINE_PRESETS = {
+    vllm: { mode: "vllm", url: "http://127.0.0.1:8000/v1/chat/completions", model: "/root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged", key: "" },
+    qwen: { mode: "api", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen-plus", key: "" },
+    modelscope: { mode: "api", url: "https://api-inference.modelscope.cn/v1/chat/completions", model: "Qwen/Qwen2.5-72B-Instruct", key: "" },
+    deepseek: { mode: "api", url: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-chat", key: "" },
+  };
+
+  const MODE_LABELS = { demo: "离线", api: "在线", vllm: "本地" };
+  const modeDrafts = {
+    api: { url: ENGINE_PRESETS.qwen.url, model: ENGINE_PRESETS.qwen.model, key: "" },
+    vllm: { url: ENGINE_PRESETS.vllm.url, model: ENGINE_PRESETS.vllm.model, key: "" },
+  };
+  let modalSelectedMode = "demo";
+
+  function normalizeUiMode(configured, active) {
+    if (configured === "demo" || configured === "api" || configured === "vllm") return configured;
+    if (active === "api" || active === "vllm") return active;
+    return "demo";
+  }
+
+  function isLocalEndpointUrl(u) {
+    return /^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(String(u || "").trim());
+  }
+
+  function syncOnlinePresetHighlight() {
+    const curUrl = ($("#cfg-url")?.value || "").trim();
+    const curModel = ($("#cfg-model")?.value || "").trim();
+    $$("#cfg-online-presets .preset-opt").forEach((b) => {
+      const p = ENGINE_PRESETS[b.dataset.preset];
+      const matched = Boolean(p && modalSelectedMode === "api" && curUrl === p.url && curModel === p.model);
+      b.classList.toggle("active", matched);
+    });
+  }
+
+  function applyConfigModalMode(mode, saveCurrentDraft = true) {
+    const next = mode === "api" || mode === "vllm" ? mode : "demo";
+    if (saveCurrentDraft && (modalSelectedMode === "api" || modalSelectedMode === "vllm")) {
+      modeDrafts[modalSelectedMode] = {
+        url: ($("#cfg-url")?.value || "").trim(),
+        model: ($("#cfg-model")?.value || "").trim(),
+        key: ($("#cfg-key")?.value || "").trim(),
+      };
+    }
+    modalSelectedMode = next;
+    const hiddenInput = $("#cfg-mode");
+    if (hiddenInput) hiddenInput.value = next;
+
+    $$("#cfg-mode-seg .seg-btn").forEach((b) => {
+      const active = b.dataset.mode === next;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", active ? "true" : "false");
+    });
+
+    const isOffline = next === "demo";
+    const isOnline = next === "api";
+    const isLocal = next === "vllm";
+    $("#cfg-offline-note")?.classList.toggle("hidden", !isOffline);
+    $("#cfg-online-presets")?.classList.toggle("hidden", !isOnline);
+    $("#cfg-local-note")?.classList.toggle("hidden", !isLocal);
+    $("#cfg-conn-fields")?.classList.toggle("hidden", isOffline);
+    $("#btn-test-conn")?.classList.toggle("hidden", isOffline);
+
+    if (!isOffline) {
+      const draft = modeDrafts[next] || ENGINE_PRESETS[isOnline ? "qwen" : "vllm"];
+      $("#cfg-url").value = draft.url || "";
+      $("#cfg-model").value = draft.model || "";
+      $("#cfg-key").value = draft.key || "";
+      $("#cfg-url").placeholder = isOnline
+        ? "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+        : "http://127.0.0.1:8000/v1/chat/completions";
+      $("#cfg-model").placeholder = isOnline
+        ? "如 qwen-plus / deepseek-chat / Qwen/Qwen2.5-72B-Instruct"
+        : "如 /root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged";
+      const keyLbl = $("#cfg-key-label");
+      if (keyLbl) {
+        keyLbl.textContent = isOnline
+          ? "访问密钥 (API Key，仅暂存内存，不写入代码)"
+          : "访问密钥 (选填，本地服务通常留空或填 EMPTY)";
+      }
+      $("#cfg-key").placeholder = isOnline ? "sk-..." : "EMPTY";
+    }
+    syncOnlinePresetHighlight();
+    $("#cfg-test-msg")?.classList.add("hidden");
+  }
+
   async function fetchStatus(probe = false) {
     const resp = await fetch(`/api/status${probe ? "?probe=true" : ""}`);
     const data = await resp.json();
     state.status = data;
     const eng = data.engine;
+    const uiMode = normalizeUiMode(eng.configured_mode, eng.active_mode);
     const pill = $("#open-config-btn");
-    const apiIcon = $("#header-api-icon");
-    const statusDot = $("#header-status-dot");
     const statusText = $("#header-status-text");
     pill.classList.remove("tone-green", "tone-blue", "tone-amber", "tone-neutral");
-    if (eng.tone === "green") {
+    if (uiMode === "vllm") {
       pill.classList.add("tone-green");
-      apiIcon?.classList.add("hidden");
-      statusDot?.classList.remove("hidden");
-      statusText.textContent = "本地模型";
-      pill.title = eng.model_name ? `已连接本地模型：${eng.model_name}` : "已连接本地显卡模型";
-    } else if (eng.tone === "blue") {
+      statusText.textContent = "本地";
+      pill.title = eng.model_name ? `运行模式：本地（${eng.model_name}）` : "运行模式：本地模型服务";
+    } else if (uiMode === "api") {
       pill.classList.add("tone-blue");
-      apiIcon?.classList.add("hidden");
-      statusDot?.classList.remove("hidden");
-      statusText.textContent = "API 已连接";
-      pill.title = eng.model_name ? `已接入在线 API：${eng.model_name}` : "已接入在线大模型 API";
+      statusText.textContent = "在线";
+      pill.title = eng.model_name ? `运行模式：在线（${eng.model_name}）` : "运行模式：在线大模型 API";
     } else {
       pill.classList.add("tone-neutral");
-      apiIcon?.classList.remove("hidden");
-      statusDot?.classList.add("hidden");
-      statusText.textContent = "模型 API";
-      pill.title = "配置在线大模型 API 或本地推理接口";
+      statusText.textContent = "离线";
+      pill.title = "运行模式：离线（点击切换离线 / 在线 / 本地）";
     }
 
     const sel = $("#corpus-select");
@@ -966,28 +1055,35 @@
     }
 
     $("#footer-runtime").textContent = `当前已载入 ${data.library_count || 0} 篇文献`;
+    const diagLabel =
+      uiMode === "demo"
+        ? "离线（内置规则与示例库）"
+        : `${MODE_LABELS[uiMode]}${eng.short_model ? ` · ${eng.short_model}` : ""}`;
     $("#modal-diag").innerHTML =
-      `当前状态：<strong>${esc(eng.label)}</strong><br/>${esc(eng.description)}<br/>` +
+      `当前状态：<strong>${esc(diagLabel)}</strong><br/>` +
       `底层组件：${esc(data.server_backend)} ｜ ${esc(eng.graph_backend)} ｜ ${esc(eng.bm25_backend)}`;
   }
-
-  const ENGINE_PRESETS = {
-    auto: { mode: "auto", url: "http://127.0.0.1:8000/v1/chat/completions", model: "/root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged", key: "EMPTY" },
-    demo: { mode: "demo", url: "http://127.0.0.1:8000/v1/chat/completions", model: "Demo Replay", key: "EMPTY" },
-    vllm: { mode: "vllm", url: "http://127.0.0.1:8000/v1/chat/completions", model: "/root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged", key: "EMPTY" },
-    qwen: { mode: "api", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen-plus", key: "" },
-    modelscope: { mode: "api", url: "https://api-inference.modelscope.cn/v1/chat/completions", model: "Qwen/Qwen2.5-72B-Instruct", key: "" },
-    deepseek: { mode: "api", url: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-chat", key: "" },
-  };
 
   function openConfigModal() {
     if (!state.status) return;
     const eng = state.status.engine;
-    $("#cfg-mode").value = eng.configured_mode || "auto";
-    $("#cfg-url").value = eng.api_url || "";
-    $("#cfg-model").value = eng.model_name || "";
-    $("#cfg-key").value = eng.api_key_masked || "";
-    $("#cfg-test-msg").classList.add("hidden");
+    const curMode = normalizeUiMode(eng.configured_mode, eng.active_mode);
+    if (eng.api_url) {
+      if (isLocalEndpointUrl(eng.api_url)) {
+        modeDrafts.vllm = {
+          url: eng.api_url,
+          model: eng.model_name && eng.model_name !== "Demo Replay" ? eng.model_name : ENGINE_PRESETS.vllm.model,
+          key: eng.api_key_masked || "",
+        };
+      } else {
+        modeDrafts.api = {
+          url: eng.api_url,
+          model: eng.model_name && eng.model_name !== "Demo Replay" ? eng.model_name : ENGINE_PRESETS.qwen.model,
+          key: eng.api_key_masked || "",
+        };
+      }
+    }
+    applyConfigModalMode(curMode, false);
     $("#config-modal").classList.remove("hidden");
   }
 
@@ -1018,15 +1114,22 @@
 
   async function saveConfig() {
     const box = $("#cfg-test-msg");
+    const mode = $("#cfg-mode").value;
+    const payload = { mode };
+    if (mode !== "demo") {
+      payload.api_url = $("#cfg-url").value.trim();
+      payload.api_key = $("#cfg-key").value.trim() || "EMPTY";
+      payload.model_name = $("#cfg-model").value.trim();
+      modeDrafts[mode] = {
+        url: payload.api_url,
+        model: payload.model_name,
+        key: $("#cfg-key").value.trim(),
+      };
+    }
     const resp = await fetch("/api/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mode: $("#cfg-mode").value,
-        api_url: $("#cfg-url").value,
-        api_key: $("#cfg-key").value || "EMPTY",
-        model_name: $("#cfg-model").value,
-      }),
+      body: JSON.stringify(payload),
     });
     const res = await resp.json();
     if (!res.ok) {
@@ -1037,9 +1140,9 @@
     }
     state.ideasKey = "";
     state.reviewKey = "";
-    await fetchStatus(true);
+    await fetchStatus(mode === "vllm");
     $("#config-modal").classList.add("hidden");
-    showToast("运行模式已更新");
+    showToast(`已切换至「${MODE_LABELS[mode] || "离线"}」模式`);
   }
 
   // ==================== VIEW 1: PAPER LIBRARY ====================
@@ -4993,12 +5096,34 @@
     const guideUpBtn = $("#guide-open-upload");
     if (guideUpBtn) guideUpBtn.onclick = () => openImportModal("upload");
 
+    // Standalone Tech Benchmarks button & back control
+    const openTechBtn = $("#open-tech-btn");
+    if (openTechBtn) openTechBtn.onclick = () => switchView("tech", true);
+    const techBackBtn = $("#btn-tech-back");
+    if (techBackBtn) techBackBtn.onclick = () => switchView(lastNonTechView || "home", true);
+
     // Engine Config modal
     $("#open-config-btn").onclick = openConfigModal;
     $("#close-config-btn").onclick = () => $("#config-modal").classList.add("hidden");
     $("#btn-cancel-cfg").onclick = () => $("#config-modal").classList.add("hidden");
     $("#config-modal").onclick = (e) => { if (e.target.id === "config-modal") $("#config-modal").classList.add("hidden"); };
-    $$(".preset-opt").forEach((b) => (b.onclick = () => { const p = ENGINE_PRESETS[b.dataset.preset]; if (!p) return; $("#cfg-mode").value = p.mode; $("#cfg-url").value = p.url; $("#cfg-model").value = p.model; $("#cfg-key").value = p.key; $("#cfg-test-msg").classList.add("hidden"); }));
+    const cfgModeSeg = $("#cfg-mode-seg");
+    if (cfgModeSeg) {
+      cfgModeSeg.addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn[data-mode]");
+        if (btn) applyConfigModalMode(btn.dataset.mode, true);
+      });
+    }
+    $$("#cfg-online-presets .preset-opt").forEach((b) => {
+      b.onclick = () => {
+        const p = ENGINE_PRESETS[b.dataset.preset];
+        if (!p) return;
+        modeDrafts.api = { url: p.url, model: p.model, key: modeDrafts.api.key || "" };
+        applyConfigModalMode("api", false);
+      };
+    });
+    $("#cfg-url")?.addEventListener("input", syncOnlinePresetHighlight);
+    $("#cfg-model")?.addEventListener("input", syncOnlinePresetHighlight);
     $("#btn-test-conn").onclick = testConnection;
     $("#btn-save-cfg").onclick = saveConfig;
 
@@ -5008,7 +5133,7 @@
         if (state.activeView === "home") {
           $("#home-prompt-input")?.focus();
         } else {
-          if (state.activeView === "guide") switchView("library");
+          if (state.activeView === "guide" || state.activeView === "tech") switchView("library");
           state.rightOpen = true;
           if (window.innerWidth >= 1180) state.rightUserOverride = true;
           updateShellLayout();
