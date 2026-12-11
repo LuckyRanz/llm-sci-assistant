@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SciGraph · 科研论文阅读、综述与开题创新助手</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=4.2" />
 </head>
 <body>
   <!-- Sticky Slim Single-Row Header (48px) -->
@@ -27,6 +27,21 @@
           </span>
           <span class="brand-name">SciGraph <span class="version-tag">v4.0</span></span>
         </button>
+        <div class="mobile-nav-wrap" id="mobile-nav-wrap">
+          <button class="mobile-nav-btn" id="btn-mobile-nav" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="mobile-nav-pop" aria-label="打开页面导航菜单">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+            <span id="mobile-view-label">首页</span>
+          </button>
+          <nav class="mobile-nav-pop hidden" id="mobile-nav-pop" role="menu" aria-label="移动端主导航">
+            <button class="mnav-item active" data-view="home" role="menuitem" type="button">首页</button>
+            <button class="mnav-item" data-view="library" role="menuitem" type="button">论文速读</button>
+            <button class="mnav-item" data-view="compare" role="menuitem" type="button">论文对比</button>
+            <button class="mnav-item" data-view="studio" role="menuitem" type="button">创新点挖掘</button>
+            <button class="mnav-item" data-view="graph" role="menuitem" type="button">关系图谱</button>
+            <button class="mnav-item" data-view="tech" role="menuitem" type="button">技术实测</button>
+            <button class="mnav-item" data-view="guide" role="menuitem" type="button">使用指南</button>
+          </nav>
+        </div>
       </div>
 
       <nav class="nav-tabs" role="tablist" aria-label="主导航">
@@ -93,7 +108,7 @@
         <canvas class="home-constellation" id="home-canvas" aria-hidden="true"></canvas>
         <div class="home-stage">
           <div class="home-hero">
-            <h1 class="home-title">今天想读哪几篇论文，或梳理<span class="sr-only">创新方向、文献综述、论文对比、关系图谱或组会大纲</span><span class="hero-rotator" id="hero-rotator" aria-hidden="true"><span class="hr-word is-active">创新方向</span><span class="hr-word">文献综述</span><span class="hr-word">论文对比</span><span class="hr-word">关系图谱</span><span class="hr-word">组会大纲</span></span>？</h1>
+            <h1 class="home-title" aria-label="今天想读哪几篇论文，或梳理创新方向、文献综述、论文对比、关系图谱或组会大纲？">今天想读哪几篇论文，或梳理<span class="sr-only">创新方向、文献综述、论文对比、关系图谱或组会大纲</span><span class="hero-rotator" id="hero-rotator" aria-hidden="true"><span class="hr-word is-active">创新方向</span><span class="hr-word">文献综述</span><span class="hr-word">论文对比</span><span class="hr-word">关系图谱</span><span class="hr-word">组会大纲</span></span>？</h1>
 
             <div class="home-composer">
               <textarea id="home-prompt-input" rows="2" placeholder="输入问题或任务，例如：对比第 1 篇和第 2 篇的方法与局限，或补搜 3 篇最新量化论文"></textarea>
@@ -108,7 +123,7 @@
                     <span>搜 arXiv</span>
                   </button>
                 </div>
-                <button class="btn btn-dark btn-sm home-send-btn" id="home-btn-send" type="button">开始分析</button>
+                <button class="btn btn-primary btn-sm home-send-btn" id="home-btn-send" type="button">开始分析</button>
               </div>
             </div>
           </div>
@@ -258,7 +273,7 @@
           <div class="search-row">
             <div class="input-icon-wrap">
               <svg class="input-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2Z"/><path d="M9 21h6"/></svg>
-              <input id="idea-focus-input" type="text" placeholder="可选：填入你的专长或想融入的方向（如：单卡轻量化部署、小波变换、防幻觉、概率区间预测）..." />
+              <input id="idea-focus-input" type="text" placeholder="可选：输入想结合的方向（如：轻量化部署、小波变换、防幻觉）" />
             </div>
             <button class="btn btn-primary" id="btn-mine-ideas" type="button">挖掘空白与创新点</button>
             <button class="btn btn-secondary" id="btn-open-proposal" type="button">生成开题报告</button>
@@ -733,7 +748,7 @@
       </div>
 
       <div class="section-block">
-        <h3 class="sub-section-title">为什么这样做有效？4 条开发踩坑心得</h3>
+        <h3 class="sub-section-title">为什么这样做有效？5 条开发踩坑心得</h3>
         <div class="lessons-grid" id="lessons-grid"></div>
       </div>
 
@@ -928,7 +943,7 @@
           <div class="dock-composer-foot">
             <span class="dock-cite-note" id="chat-cite-hint">Shift+Enter 换行 · 点 [1] 跳原文</span>
             <span class="verdict-badge neutral hidden" id="chat-cite-badge"></span>
-            <button class="btn btn-dark btn-sm dock-send-btn" id="btn-send-chat" type="button">发送</button>
+            <button class="btn btn-primary btn-sm dock-send-btn" id="btn-send-chat" type="button">发送</button>
           </div>
         </div>
       </div>
@@ -940,6 +955,7 @@
   <!-- Toast & Tooltip -->
   <div class="toast hidden" id="toast" role="status"></div>
   <div class="chart-tooltip hidden" id="chart-tooltip" role="tooltip"></div>
+  <div class="cite-preview-pop hidden" id="cite-preview-pop" role="tooltip"></div>
 
   <!-- Import Paper Modal (PDF Upload / Live arXiv Search / Paste Abstract) -->
   <div class="modal-backdrop hidden" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="imp-title">
@@ -1033,7 +1049,7 @@
           <button class="preset-opt" data-preset="vllm" type="button">AutoDL 本地显卡</button>
         </div>
         <div class="form-grid">
-          <label class="form-field">
+          <label class="form-field full">
             <span>运行模式</span>
             <select id="cfg-mode">
               <option value="auto">自动检测</option>
@@ -1042,7 +1058,7 @@
               <option value="vllm">本地 vLLM FP8 显卡服务</option>
             </select>
           </label>
-          <label class="form-field"><span>模型名称</span><input id="cfg-model" type="text" placeholder="如 qwen-plus / deepseek-chat" /></label>
+          <label class="form-field full"><span>模型名称</span><input id="cfg-model" type="text" placeholder="如 qwen-plus / deepseek-chat / Qwen/Qwen2.5-72B-Instruct" /></label>
           <label class="form-field full"><span>接口地址 (API URL)</span><input id="cfg-url" type="text" /></label>
           <label class="form-field full"><span>访问密钥 (API Key，仅暂存内存，不写入代码)</span><input id="cfg-key" type="password" autocomplete="off" placeholder="sk-..." /></label>
         </div>
@@ -1093,6 +1109,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=4.2"></script>
 </body>
 </html>

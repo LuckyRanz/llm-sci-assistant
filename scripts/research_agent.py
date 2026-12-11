@@ -784,18 +784,23 @@ def _compose_offline_answer(
             )
         elif tname == "search_paper_sections":
             evs = res.get("evidences") or []
+            _generic_secs = {"中文速读摘要 (TL;DR)", "原始摘要 (Abstract)", "摘要"}
             if len(step_records) == 1:
-                lines = [f"围绕 **「{message}」**，我定位到以下原文/章节依据：\n"]
+                blocks = [f"围绕 **「{message}」**，定位到以下文献依据："]
                 for e in evs:
                     clean_txt = re.sub(r"\s*\n+\s*", "；", (e.get("text") or "").strip())
-                    lines.append(f"- **[{e['cite']}]《{e['title']}》· {e['section']}**：{clean_txt}")
-                lines.append("\n> 当前为离线规则规划模式（已真实调用本地工具与 BM25 章节索引）；在右上角接入 **通义千问 / 魔搭 API / DeepSeek** 后，可进一步做深度语义推理与改写。")
-                parts.append("\n".join(lines))
+                    sec = (e.get("section") or "").strip()
+                    sec_part = f"（{sec}）" if sec and sec not in _generic_secs else ""
+                    blocks.append(f"**[{e['cite']}]《{e['title']}》**{sec_part}\n{clean_txt}")
+                blocks.append("> 在右上角点击「模型 API」接入在线大模型后，可进行更深入的语义综合与对比改写。")
+                parts.append("\n\n".join(blocks))
             else:
                 brief_rows = []
                 for e in evs[:3]:
                     clean_txt = re.sub(r"\s*\n+\s*", "；", (e.get("text") or "").strip())[:130]
-                    brief_rows.append(f"- **[{e['cite']}]**（{e['section']}）：{clean_txt}…")
+                    sec = (e.get("section") or "").strip()
+                    sec_part = f"（{sec}）" if sec and sec not in _generic_secs else ""
+                    brief_rows.append(f"- **[{e['cite']}]**{sec_part}：{clean_txt}…")
                 parts.append("### 检索到的关键证据\n" + "\n".join(brief_rows))
         elif tname == "mine_research_gaps":
             parts.append("### 共性空白与创新点建议\n\n" + res["observation"])

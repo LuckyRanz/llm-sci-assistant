@@ -33,6 +33,7 @@
     activeRelFilter: "ALL",
     selectedTripleId: null,
     selectedNode: null,
+    hoveredNode: null,
     selectedPathEdgeIds: null,
     graphLayout: "cluster",
     graphLang: "bi", // "zh" | "bi" | "en"
@@ -436,11 +437,39 @@
     return viewName === "home" || viewName === "guide";
   }
 
+  const VIEW_LABELS = {
+    home: "首页",
+    library: "论文速读",
+    compare: "论文对比",
+    studio: "创新点挖掘",
+    graph: "关系图谱",
+    tech: "技术实测",
+    guide: "使用指南",
+  };
+
+  function setMobileNavOpen(open) {
+    const pop = $("#mobile-nav-pop");
+    const btn = $("#btn-mobile-nav");
+    if (!pop || !btn) return;
+    pop.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  const compactViewportMQ = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 1180px)") : null;
+
+  function isCompactViewport() {
+    return compactViewportMQ ? compactViewportMQ.matches : document.documentElement.clientWidth <= 1180;
+  }
+
   function updateShellLayout() {
     const shell = $("#app-shell");
     if (!shell) return;
     const isFull = isFullCanvasView(state.activeView);
-    const isCompact = window.innerWidth <= 1180;
+    const isCompact = isCompactViewport();
+    // Never allow both overlay drawers to stay open simultaneously when viewport is <= 1180px
+    if (isCompact && state.leftOpen && state.rightOpen) {
+      state.leftOpen = false;
+    }
     shell.classList.toggle("is-home", isFull);
     shell.classList.toggle("left-collapsed", isFull || !state.leftOpen);
     shell.classList.toggle("right-collapsed", isFull || !state.rightOpen);
@@ -475,6 +504,13 @@
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
+    $$("#mobile-nav-pop .mnav-item").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === viewName);
+    });
+    const mLbl = $("#mobile-view-label");
+    if (mLbl) mLbl.textContent = VIEW_LABELS[viewName] || "导航";
+    setMobileNavOpen(false);
+    hideCitePreview();
     $$(".view").forEach((sec) => {
       const isTarget = sec.id === `view-${viewName}`;
       sec.classList.toggle("active", isTarget);
@@ -862,7 +898,7 @@
       sel.value = data.corpus.default;
     }
 
-    $("#footer-runtime").textContent = `${data.server_backend} · ${eng.graph_backend} · 已存 ${data.library_count || 0} 篇论文`;
+    $("#footer-runtime").textContent = `当前已载入 ${data.library_count || 0} 篇文献`;
     $("#modal-diag").innerHTML =
       `当前状态：<strong>${esc(eng.label)}</strong><br/>${esc(eng.description)}<br/>` +
       `底层组件：${esc(data.server_backend)} ｜ ${esc(eng.graph_backend)} ｜ ${esc(eng.bm25_backend)}`;
@@ -1831,6 +1867,14 @@
         </tr>`;
       })
       .join("");
+    requestAnimationFrame(syncCompareScrollCue);
+  }
+
+  function syncCompareScrollCue() {
+    const pane = $("#cmp-matrix-pane");
+    const sc = pane?.querySelector(".table-scroll");
+    if (!pane || !sc) return;
+    pane.classList.toggle("has-scroll-right", sc.scrollWidth - sc.clientWidth - sc.scrollLeft > 4);
   }
 
   function exportCompareMarkdown() {
@@ -2966,8 +3010,8 @@
       colMap.get(c).push(nd);
     }
     const sortedCols = Array.from(colMap.keys()).sort((a, b) => a - b);
-    const gapX = state.graphLang === "en" ? 82 : 66;
-    const gapY = 34;
+    const gapX = state.graphLang === "en" ? 68 : 50;
+    const gapY = 30;
 
     const colX = new Map();
     let cursorX = 0;
@@ -3036,7 +3080,7 @@
       minY = Math.min(minY, nd.y - nd.h / 2);
       maxY = Math.max(maxY, nd.y + nd.h / 2);
     }
-    const padL = 22, padR = 22, padT = 44, padB = 22;
+    const padL = 16, padR = 16, padT = 40, padB = 18;
     for (const nd of compNodes) {
       nd.x = nd.x - minX + padL;
       nd.y = nd.y - minY + padT;
@@ -3112,7 +3156,7 @@
     boxes.sort((a, b) => b.docIndices.length - a.docIndices.length || b.nodes.length - a.nodes.length || a.minDoc - b.minDoc);
 
     // 4. Shelf-pack selecting the row width that maximizes clear readable fit scale inside the live stage
-    const gap = 24;
+    const gap = 18;
     const totalArea = boxes.reduce((s, b) => s + (b.w + gap) * (b.h + gap), 0);
     const maxBoxW = Math.max(...boxes.map((b) => b.w));
     const sumW = boxes.reduce((s, b) => s + b.w + gap, 0);
@@ -3120,6 +3164,7 @@
     const idealW = Math.sqrt(totalArea * aspect);
     const candidates = [maxBoxW, idealW * 0.82, idealW * 0.96, idealW * 1.1, idealW * 1.26, idealW * 1.44, sumW];
     if (boxes.length >= 2) candidates.push(boxes[0].w + boxes[1].w + gap + 2);
+    if (boxes.length >= 4) candidates.push(Math.max(boxes[0].w + boxes[1].w, boxes[2].w + boxes[3].w) + gap + 4);
 
     const simulatePack = (limitW) => {
       const rows = [];
@@ -3144,7 +3189,10 @@
     let best = simulatePack(candidates[0]);
     for (let i = 1; i < candidates.length; i++) {
       const cand = simulatePack(candidates[i]);
-      if (cand.scale > best.scale + 0.002) best = cand;
+      const fewerRows = cand.rows.length < best.rows.length;
+      if (cand.scale > best.scale + 0.004 || (fewerRows && cand.scale >= best.scale * 0.96)) {
+        best = cand;
+      }
     }
 
     // Apply row coordinates and center narrower rows subtly for balanced visual gravity
@@ -3243,10 +3291,10 @@
       minY = Math.min(minY, nd.y - nd.h / 2);
       maxY = Math.max(maxY, nd.y + nd.h / 2);
     }
-    cluster.x = minX - 22;
-    cluster.y = minY - 44;
-    cluster.w = maxX - minX + 44;
-    cluster.h = maxY - minY + 66;
+    cluster.x = minX - 16;
+    cluster.y = minY - 40;
+    cluster.w = maxX - minX + 32;
+    cluster.h = maxY - minY + 58;
     cluster._rect.setAttribute("x", cluster.x.toFixed(1));
     cluster._rect.setAttribute("y", cluster.y.toFixed(1));
     cluster._rect.setAttribute("width", cluster.w.toFixed(1));
@@ -3664,12 +3712,20 @@
         selectNode(nd.id);
       });
       g.onmouseenter = (evt) => {
+        state.hoveredNode = nd.id;
+        applyGraphHighlight();
         const title = nd.info.hasZh ? `${nd.info.zh}（${nd.info.en}）` : nd.info.en;
         const hint = nd.info.desc ? `<br/><span style="opacity:0.88;">${esc(nd.info.desc.slice(0, 48))}${nd.info.desc.length > 48 ? "…" : ""}</span>` : "";
         showTooltip(evt, `<strong>${esc(title)}</strong>${hint}<br/><span style="opacity:0.7;">点击查看释义与溯源</span>`);
       };
       g.onmousemove = moveTooltip;
-      g.onmouseleave = hideTooltip;
+      g.onmouseleave = () => {
+        hideTooltip();
+        if (state.hoveredNode === nd.id) {
+          state.hoveredNode = null;
+          applyGraphHighlight();
+        }
+      };
       nd._el = g;
       nd._rect = bgRect;
       nd._baseStroke = stroke;
@@ -3690,8 +3746,9 @@
 
   function applyGraphHighlight() {
     const tid = state.selectedTripleId;
-    const nid = state.selectedNode;
+    const lockedNid = state.selectedNode;
     const pids = state.selectedPathEdgeIds;
+    const nid = lockedNid || (!tid && !pids?.length ? state.hoveredNode : null);
     if (!tid && !nid && !pids?.length) {
       state.kgNodes.forEach((n) => {
         n._el?.classList.remove("kg-dim");
@@ -4203,22 +4260,95 @@
     wrap.appendChild(svg);
   }
 
+  function hideCitePreview() {
+    const pop = $("#cite-preview-pop");
+    if (pop) pop.classList.add("hidden");
+  }
+
+  function showCitePreview(chipEl) {
+    const pop = $("#cite-preview-pop");
+    if (!pop || !chipEl) return;
+    const citeNum = Number(chipEl.dataset.cite);
+    if (!Number.isFinite(citeNum) || citeNum < 1) return;
+    const msgEl = chipEl.closest(".chat-msg[data-mi]");
+    const msgEvs = msgEl ? state.chatMessages[Number(msgEl.dataset.mi)]?.evidences || [] : [];
+    const ev = msgEvs.find((x) => Number(x.cite) === citeNum) || (state.chatActiveEvidences || []).find((x) => Number(x.cite) === citeNum);
+    const scopePapers = getSelectedPapers();
+    const paper = (ev?.paper_id && state.papers.find((p) => p.id === ev.paper_id)) || scopePapers[citeNum - 1] || state.papers[citeNum - 1];
+    if (!ev && !paper) return;
+    const title = paper?.title_zh || paper?.title || ev?.title || `文献 [${citeNum}]`;
+    const venue = paper ? formatVenueYear(paper.venue, paper.year) : "";
+    const snippet = String(ev?.text || paper?.zh_summary || paper?.problem || "").replace(/\s+/g, " ").trim();
+    pop.innerHTML = `
+      <div class="cpp-head"><span class="mono">[${citeNum}]</span>${venue ? `<span class="cpp-venue">${esc(venue)}</span>` : ""}</div>
+      <div class="cpp-title">${esc(title)}</div>
+      ${snippet ? `<div class="cpp-body">${esc(snippet.slice(0, 170))}${snippet.length > 170 ? "…" : ""}</div>` : ""}
+      <div class="cpp-hint">点击定位对应论文</div>`;
+    pop.classList.remove("hidden");
+    const r = chipEl.getBoundingClientRect();
+    const pw = pop.offsetWidth || 300;
+    const ph = pop.offsetHeight || 110;
+    const left = Math.max(12, Math.min(window.innerWidth - pw - 12, r.left + r.width / 2 - pw / 2));
+    const top = r.top - ph - 8 >= 12 ? r.top - ph - 8 : Math.min(window.innerHeight - ph - 12, r.bottom + 8);
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
   // -------------------- Event Bindings & Bootstrap --------------------
   function bindEvents() {
     $("#brand-home").onclick = () => switchView("home");
     $$(".nav-tab").forEach((b) => (b.onclick = () => switchView(b.dataset.view)));
+    const mNavBtn = $("#btn-mobile-nav");
+    const mNavPop = $("#mobile-nav-pop");
+    if (mNavBtn && mNavPop) {
+      mNavBtn.onclick = (e) => {
+        e.stopPropagation();
+        setMobileNavOpen(mNavPop.classList.contains("hidden"));
+      };
+      mNavPop.onclick = (e) => {
+        const it = e.target.closest(".mnav-item");
+        if (it) switchView(it.dataset.view);
+      };
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest("#mobile-nav-wrap")) setMobileNavOpen(false);
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") setMobileNavOpen(false);
+      });
+    }
+    const cmpScroll = $("#cmp-matrix-pane .table-scroll");
+    if (cmpScroll) cmpScroll.addEventListener("scroll", syncCompareScrollCue, { passive: true });
+    const handleCiteOver = (e) => {
+      const chip = e.target.closest(".cite-chip[data-cite]");
+      if (chip) showCitePreview(chip);
+    };
+    const handleCiteOut = (e) => {
+      const chip = e.target.closest(".cite-chip[data-cite]");
+      if (chip && !chip.contains(e.relatedTarget)) hideCitePreview();
+    };
+    ["#chat-thread", "#qa-answer"].forEach((sel) => {
+      const host = $(sel);
+      if (!host) return;
+      host.addEventListener("mouseover", handleCiteOver);
+      host.addEventListener("mouseout", handleCiteOut);
+      host.addEventListener("focusin", handleCiteOver);
+      host.addEventListener("focusout", handleCiteOut);
+    });
     document.body.addEventListener("click", (e) => { const g = e.target.closest("[data-goto]"); if (g) switchView(g.dataset.goto); });
 
     // Left / Right Collapsible Rail Toggles (Option A Shell)
     $("#btn-toggle-left").onclick = () => {
-      state.leftOpen = !state.leftOpen;
-      if (window.innerWidth <= 1180 && state.leftOpen) state.rightOpen = false;
+      const compact = isCompactViewport();
+      const leftEffectivelyOpen = state.leftOpen && !(compact && state.rightOpen);
+      state.leftOpen = !leftEffectivelyOpen;
+      if (compact && state.leftOpen) state.rightOpen = false;
       updateShellLayout();
     };
     $("#btn-toggle-right").onclick = () => {
+      const compact = isCompactViewport();
       state.rightOpen = !state.rightOpen;
-      if (window.innerWidth >= 1180) state.rightUserOverride = state.rightOpen;
-      if (window.innerWidth <= 1180 && state.rightOpen) state.leftOpen = false;
+      if (!compact) state.rightUserOverride = state.rightOpen;
+      if (compact && state.rightOpen) state.leftOpen = false;
       updateShellLayout();
       if (state.rightOpen) $("#chat-input")?.focus();
     };
@@ -4233,7 +4363,20 @@
       state.rightOpen = false;
       updateShellLayout();
     };
-    window.addEventListener("resize", () => updateShellLayout());
+    const handleViewportSync = () => {
+      if (document.documentElement.clientWidth > 780) setMobileNavOpen(false);
+      hideCitePreview();
+      updateShellLayout();
+      if (state.activeView === "compare") syncCompareScrollCue();
+    };
+    window.addEventListener("resize", handleViewportSync);
+    if (compactViewportMQ) {
+      if (compactViewportMQ.addEventListener) compactViewportMQ.addEventListener("change", handleViewportSync);
+      else if (compactViewportMQ.addListener) compactViewportMQ.addListener(handleViewportSync);
+    }
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(handleViewportSync).observe(document.documentElement);
+    }
 
     // Command Stage Home (Option C Entry -> Drills into Option A Workspace)
     const submitHomePrompt = () => {
