@@ -314,7 +314,6 @@ code {
 
 .view {
   display: none;
-  animation: fadeIn 0.18s ease-out;
 }
 
 .view.active {
@@ -666,31 +665,34 @@ code {
 /* ==================== Perspective Switcher & KPIs ==================== */
 .segmented {
   display: inline-flex;
-  background: var(--surface);
+  align-items: center;
+  background: var(--bg-subtle);
   border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 3px;
+  border-radius: 8px;
+  padding: 2.5px;
   gap: 2px;
 }
 
 .seg-btn {
   border: none;
   background: transparent;
-  padding: 7px 14px;
+  padding: 6px 13px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 12.6px;
   font-weight: 500;
   color: var(--ink-muted);
   cursor: pointer;
-  transition: all 0.15s;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .seg-btn:hover { color: var(--ink); }
 
 .seg-btn.active {
-  background: var(--ink);
-  color: #ffffff;
+  background: var(--surface);
+  color: var(--ink);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .mini-seg {
@@ -1339,9 +1341,9 @@ input[type="text"]:focus, input[type="password"]:focus, textarea:focus, select:f
 }
 
 .filter-pill.active {
-  background: var(--ink);
-  color: #ffffff;
-  border-color: var(--ink);
+  background: var(--primary-bg);
+  color: var(--primary);
+  border-color: var(--primary-border);
 }
 
 .kg-stage {
@@ -4241,6 +4243,8 @@ html, body {
 }
 
 .nav-tabs {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -4396,14 +4400,12 @@ html, body {
 
 @keyframes viewGlideIn {
   from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.996);
-    filter: blur(2.5px);
+    opacity: 0.92;
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
+    transform: translateY(0);
   }
 }
 
@@ -4430,7 +4432,11 @@ html, body {
 }
 
 .center-stage > .view.active {
-  animation: viewGlideIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: viewGlideIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#view-home.active {
+  animation: none;
 }
 
 .app-shell.entering-ws .left-rail {
@@ -6588,38 +6594,42 @@ html, body {
 }
 
 .kg-dot-filters {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   flex-wrap: wrap;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
 }
 
 .kg-df-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
+  padding: 3.5px 7.5px;
+  border: none;
   border-radius: 6px;
   background: transparent;
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
   white-space: nowrap;
 }
 
 .kg-df-btn:hover {
-  background: var(--bg);
   color: var(--ink);
 }
 
 .kg-df-btn.active {
-  background: var(--ink);
-  color: #ffffff;
+  background: var(--surface);
+  color: var(--ink);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .kg-df-dot {
@@ -6627,10 +6637,6 @@ html, body {
   height: 6px;
   border-radius: 999px;
   flex-shrink: 0;
-}
-
-.kg-df-btn.active .kg-df-dot {
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.45);
 }
 
 .kg-df-cnt {
@@ -7385,12 +7391,37 @@ html, body {
   border-bottom: 1px solid var(--border-strong);
 }
 
+.cmp-title-full {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.cmp-title-short {
+  display: none;
+  font-weight: 700;
+  color: var(--ink);
+  font-size: 12.2px;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.cmp-meta-full {
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.cmp-meta-short {
+  display: none;
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+
 .cmp-table th:first-child,
 .cmp-table td:first-child {
   position: sticky;
   left: 0;
   z-index: 2;
-  background: var(--surface);
+  background: #ffffff;
   width: 48px;
   min-width: 48px;
 }
@@ -7400,19 +7431,19 @@ html, body {
   background: var(--surface-tint);
 }
 
-@media (min-width: 781px) {
-  .cmp-table th:nth-child(2),
-  .cmp-table td:nth-child(2) {
-    position: sticky;
-    left: 48px;
-    z-index: 2;
-    background: var(--surface);
-    box-shadow: inset -1px 0 0 var(--border);
-  }
-  .cmp-table thead th:nth-child(2) {
-    z-index: 4;
-    background: var(--surface-tint);
-  }
+.cmp-table th:nth-child(2),
+.cmp-table td:nth-child(2) {
+  position: sticky;
+  left: 48px;
+  z-index: 2;
+  background: #ffffff;
+  min-width: 152px;
+  box-shadow: inset -1px 0 0 var(--border);
+}
+
+.cmp-table thead th:nth-child(2) {
+  z-index: 4;
+  background: var(--surface-tint);
 }
 
 .cmp-lim-cell {
@@ -8060,9 +8091,74 @@ html, body {
   .home-paper-grid {
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   }
+  #view-compare .view-header {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  #view-compare .view-header-meta {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  #view-compare .sel-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 2.5px 7px;
+    font-size: 11px;
+  }
+  #qa-mode-switcher {
+    flex-shrink: 0;
+  }
+  #qa-mode-switcher .seg-btn {
+    padding: 4.5px 8.5px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  #cmp-export-wrap {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  #cmp-export-btn {
+    height: 29px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    gap: 4px;
+  }
+  .cmp-table th:first-child,
+  .cmp-table td:first-child {
+    width: 38px;
+    min-width: 38px;
+    max-width: 38px;
+    padding: 8px 4px;
+    text-align: center;
+    background: #ffffff;
+  }
+  .cmp-table thead th:first-child {
+    background: var(--surface-tint);
+    font-size: 11px;
+  }
   .cmp-table th:nth-child(2),
   .cmp-table td:nth-child(2) {
-    min-width: 148px;
+    left: 38px;
+    width: 102px;
+    min-width: 102px;
+    max-width: 102px;
+    padding: 8px 8px;
+    background: #ffffff;
+    box-shadow: inset -1px 0 0 var(--border), 4px 0 10px -4px rgba(15, 23, 42, 0.16);
+  }
+  .cmp-table thead th:nth-child(2) {
+    background: var(--surface-tint);
+    font-size: 11px;
+  }
+  .cmp-title-full,
+  .cmp-meta-full {
+    display: none;
+  }
+  .cmp-title-short,
+  .cmp-meta-short {
+    display: block;
   }
   .cmp-table th:nth-child(n + 3),
   .cmp-table td:nth-child(n + 3) {

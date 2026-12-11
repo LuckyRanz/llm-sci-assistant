@@ -498,9 +498,36 @@
     }
   }
 
+  const VALID_VIEWS = ["home", "library", "compare", "studio", "graph", "tech", "guide"];
+  let userNavigated = false;
   let wsAnimTimer = null;
+
+  function parseHashView() {
+    const raw = (window.location.hash || "").replace(/^#\/?/, "").split("?")[0].trim().toLowerCase();
+    return VALID_VIEWS.includes(raw) ? raw : "home";
+  }
+
+  function keepActiveNavTabVisible(viewName) {
+    const nav = $(".topbar .nav-tabs");
+    if (!nav || nav.scrollWidth <= nav.clientWidth + 1) return;
+    if (viewName === "home") {
+      nav.scrollLeft = 0;
+      return;
+    }
+    const active = nav.querySelector(`.nav-tab[data-view="${viewName}"]`);
+    if (!active) return;
+    const left = active.offsetLeft;
+    const right = left + active.offsetWidth;
+    if (left < nav.scrollLeft) {
+      nav.scrollLeft = Math.max(0, left - 8);
+    } else if (right > nav.scrollLeft + nav.clientWidth) {
+      nav.scrollLeft = right - nav.clientWidth + 8;
+    }
+  }
+
   function switchView(viewName, updateHash = true) {
-    if (!["home", "library", "compare", "studio", "graph", "tech", "guide"].includes(viewName)) viewName = "home";
+    if (!VALID_VIEWS.includes(viewName)) viewName = "home";
+    if (updateHash === true) userNavigated = true;
     const prevView = state.activeView;
     const isFull = isFullCanvasView(viewName);
     const enteringWs = isFullCanvasView(prevView) && !isFull;
@@ -525,22 +552,30 @@
       const isTarget = sec.id === `view-${viewName}`;
       sec.classList.toggle("active", isTarget);
     });
-    if (enteringWs) {
-      const shell = $("#app-shell");
-      if (shell) {
+    const shell = $("#app-shell");
+    if (shell) {
+      clearTimeout(wsAnimTimer);
+      if (enteringWs && !isCompactViewport()) {
         shell.classList.remove("entering-ws");
         void shell.offsetWidth;
         shell.classList.add("entering-ws");
-        clearTimeout(wsAnimTimer);
         wsAnimTimer = setTimeout(() => shell.classList.remove("entering-ws"), 400);
+      } else {
+        shell.classList.remove("entering-ws");
       }
     }
-    if (updateHash && window.location.hash !== `#${viewName}`) {
-      history.replaceState(null, "", `#${viewName}`);
+    const targetHash = `#${viewName}`;
+    if (updateHash === "replace") {
+      if (window.location.hash !== targetHash) {
+        history.replaceState({ view: viewName }, "", targetHash);
+      }
+    } else if (updateHash && window.location.hash !== targetHash) {
+      history.pushState({ view: viewName }, "", targetHash);
     }
 
     // Auto-manage right rail on wide analytical tabs below 1480px unless explicitly toggled by the user on a wide tab
-    if (!isFull && window.innerWidth >= 1180) {
+    const compact = isCompactViewport();
+    if (!isFull && !compact) {
       const isWideTab = ["compare", "studio", "graph", "tech"].includes(viewName);
       if (isWideTab && window.innerWidth < 1480) {
         state.rightOpen = false;
@@ -550,14 +585,16 @@
         state.rightOpen = false;
       }
       state.leftOpen = true;
-    } else if (window.innerWidth < 1180) {
+    } else if (compact) {
       state.leftOpen = false;
       state.rightOpen = false;
     }
     updateShellLayout();
+    keepActiveNavTabVisible(viewName);
 
     const stage = $("#center-stage");
     if (stage) stage.scrollTop = 0;
+    if (window.scrollY > 0) window.scrollTo(0, 0);
 
     if (viewName === "home") renderHomePapers();
     if (viewName === "compare") renderCompareMatrix();
@@ -641,6 +678,7 @@
     let height = 0;
     let nodes = [];
     let rafId = 0;
+    let resizeRafId = 0;
     let lastTs = 0;
     const pointer = { x: -9999, y: -9999, active: false };
     const palettes = [
@@ -807,6 +845,10 @@
     };
 
     const stop = () => {
+      if (resizeRafId) {
+        cancelAnimationFrame(resizeRafId);
+        resizeRafId = 0;
+      }
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
@@ -824,12 +866,27 @@
         stop();
         return;
       }
-      resizeCanvas();
+      if (!resizeRafId) {
+        resizeRafId = requestAnimationFrame(() => {
+          resizeRafId = 0;
+          if (state.activeView !== "home" || document.hidden) return;
+          resizeCanvas();
+          if (reduced) {
+            wordIdx = 0;
+            resetRotatorWords();
+            drawFrame(0);
+          }
+        });
+      }
       if (reduced) {
-        stop();
-        wordIdx = 0;
-        resetRotatorWords();
-        drawFrame(0);
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (rotTimer) {
+          clearInterval(rotTimer);
+          rotTimer = null;
+        }
         return;
       }
       if (canvas && ctx && !rafId) {
@@ -2040,12 +2097,17 @@
       .map((p, i) => {
         const mods = (p.modules || []).slice(0, 3).map((m) => `<span class="mini-tag">${esc(m)}</span>`).join(" ");
         const lim = (p.limitations || []).slice(0, 2).map((l) => `• ${esc(l)}`).join("<br/>");
+        const fullTitle = p.title_zh || p.title || "";
+        const shortTitle = getPaperDisplayLabel(p, 10);
+        const yearOnly = p.year ? String(p.year) : formatVenueYear(p.venue, p.year);
         return `
         <tr data-pid="${esc(p.id)}">
           <td class="mono" style="font-weight:700;color:#1e4388;">[${i + 1}]</td>
           <td>
-            <div style="font-weight:700;color:#18181b;">${esc(p.title_zh || p.title)}</div>
-            <div class="mono muted-text" style="font-size:11px;margin-top:2px;">${esc(formatVenueYear(p.venue, p.year))}</div>
+            <div class="cmp-title-full">${esc(fullTitle)}</div>
+            <div class="cmp-title-short" title="${esc(fullTitle)}">${esc(shortTitle)}</div>
+            <div class="mono muted-text cmp-meta-full">${esc(formatVenueYear(p.venue, p.year))}</div>
+            <div class="mono muted-text cmp-meta-short">${esc(yearOnly)}</div>
           </td>
           <td>${esc(p.problem || "")}</td>
           <td>
@@ -3045,12 +3107,12 @@
     const isAnchor = nd.isAnchor;
     const badgeExtra = isAnchor && nd.citeNum ? 24 : 0;
     const padX = 24;
-    const minW = isAnchor ? 158 : 138;
-    const maxW = isAnchor ? 216 : 220;
+    const minW = isAnchor ? 162 : 142;
+    const maxW = isAnchor ? 236 : 244;
 
     if (lang === "bi" && info.hasZh) {
-      const pSize = isAnchor ? 12.9 : 12.2;
-      const sSize = isAnchor ? 10.4 : 10.0;
+      const pSize = isAnchor ? 13.0 : 12.4;
+      const sSize = 11.0;
       const subRaw = nd.isGlobalHub ? `${info.en} · 核心` : info.en;
       const primary = trimToPx(info.zh, pSize, maxW - padX - badgeExtra);
       const secondary = trimToPx(subRaw, sSize, maxW - padX);
@@ -3063,7 +3125,7 @@
         pSize,
         sSize,
         w: Math.round(Math.max(minW, Math.min(maxW, Math.max(pw, sw) + padX))),
-        h: isAnchor ? 58 : 52,
+        h: isAnchor ? 60 : 54,
       };
     }
 
@@ -3207,7 +3269,7 @@
       colMap.get(c).push(nd);
     }
     const sortedCols = Array.from(colMap.keys()).sort((a, b) => a - b);
-    const gapX = state.graphLang === "en" ? 68 : 50;
+    const gapX = state.graphLang === "en" ? 84 : 56;
     const gapY = 30;
 
     const colX = new Map();
@@ -3676,8 +3738,9 @@
       const geom = edgeGeometry(e, s, t);
       const disp = formatRelLabel(e.relation);
       const isEn = state.graphLang === "en";
-      const lblW = Math.max(36, Math.round(measureTextPx(disp, isEn ? 8.8 : 10) + 14));
-      const lblH = 19;
+      const lblSize = 11;
+      const lblW = Math.max(40, Math.round(measureTextPx(disp, lblSize) + (isEn ? 16 : 14)));
+      const lblH = 21;
       let lx = geom.mx;
       let ly = geom.my;
       for (const pl of placedLabels) {
@@ -3703,7 +3766,7 @@
         y: (ly - lblH / 2).toFixed(1),
         width: lblW,
         height: lblH,
-        rx: 9.5,
+        rx: 10.5,
         fill: "#ffffff",
         stroke: eBorder,
         "stroke-width": 1,
@@ -3712,9 +3775,9 @@
         "text",
         {
           x: lx.toFixed(1),
-          y: (ly + (isEn ? 3.0 : 3.5)).toFixed(1),
+          y: (ly + 3.8).toFixed(1),
           "text-anchor": "middle",
-          "font-size": isEn ? 8.8 : 9.9,
+          "font-size": lblSize,
           "font-weight": 600,
           fill: eColor,
           "font-family": isEn ? MONO_FONT : UI_FONT,
@@ -3802,7 +3865,7 @@
             "text",
             {
               x: titleShiftX.toFixed(1),
-              y: nd.isAnchor ? "-3.2" : "-3.6",
+              y: nd.isAnchor ? "-3.6" : "-4.0",
               "text-anchor": "middle",
               "font-size": nd.pSize,
               "font-weight": nd.isAnchor ? 700 : 600,
@@ -3817,7 +3880,7 @@
             "text",
             {
               x: "0",
-              y: nd.isAnchor ? "15.2" : "13.6",
+              y: nd.isAnchor ? "15.8" : "14.4",
               "text-anchor": "middle",
               "font-size": nd.sSize,
               "font-weight": nd.isAnchor ? 600 : 400,
@@ -3881,7 +3944,6 @@
         nd.y = op.y + dy;
         g.setAttribute("transform", `translate(${nd.x.toFixed(1)}, ${nd.y.toFixed(1)})`);
         updateClusterBoxDom(clusters[nd.clusterId]);
-        const isEn = state.graphLang === "en";
         for (const e of edges) {
           if (e.source !== nd.id && e.target !== nd.id) continue;
           const gm = edgeGeometry(e, nmap.get(e.source), nmap.get(e.target));
@@ -3890,7 +3952,7 @@
           e._els.lblBg.setAttribute("x", (gm.mx - e._els.lblW / 2).toFixed(1));
           e._els.lblBg.setAttribute("y", (gm.my - e._els.lblH / 2).toFixed(1));
           e._els.lblTxt.setAttribute("x", gm.mx.toFixed(1));
-          e._els.lblTxt.setAttribute("y", (gm.my + (isEn ? 3.0 : 3.5)).toFixed(1));
+          e._els.lblTxt.setAttribute("y", (gm.my + 3.8).toFixed(1));
         }
       });
       g.addEventListener("pointerup", (evt) => {
@@ -4493,8 +4555,27 @@
 
   // -------------------- Event Bindings & Bootstrap --------------------
   function bindEvents() {
-    $("#brand-home").onclick = () => switchView("home");
-    $$(".nav-tab").forEach((b) => (b.onclick = () => switchView(b.dataset.view)));
+    const brandBtn = $("#brand-home");
+    if (brandBtn) {
+      brandBtn.onclick = (e) => {
+        e.preventDefault();
+        switchView("home", true);
+      };
+    }
+    const navTabsEl = $(".topbar .nav-tabs");
+    if (navTabsEl) {
+      navTabsEl.addEventListener("click", (e) => {
+        const btn = e.target.closest(".nav-tab[data-view]");
+        if (!btn) return;
+        e.preventDefault();
+        switchView(btn.dataset.view, true);
+      });
+    }
+    const syncViewFromHash = () => {
+      switchView(parseHashView(), false);
+    };
+    window.addEventListener("hashchange", syncViewFromHash);
+    window.addEventListener("popstate", syncViewFromHash);
     const mNavBtn = $("#btn-mobile-nav");
     const mNavPop = $("#mobile-nav-pop");
     if (mNavBtn && mNavPop) {
@@ -5748,8 +5829,11 @@
     renderTechStatic();
     renderReadingCard(); // re-render badges now that relMap is ready
 
-    const hv = (window.location.hash || "").replace("#", "");
-    switchView(hv || "home", false);
+    if (!userNavigated) {
+      switchView(parseHashView(), "replace");
+    } else {
+      switchView(state.activeView, false);
+    }
   }
 
   init().catch((err) => console.error("SciGraph v3.0 init failed:", err));
