@@ -1,0 +1,53 @@
+{
+  "scigraph_multitask_train": {
+    "file_name": "multitask_sft_train.json",
+    "formatting": "sharegpt",
+    "columns": {
+      "messages": "messages",
+      "tools": "tools"
+    },
+    "tags": {
+      "role_tag": "role",
+      "content_tag": "content",
+      "system_tag": "system",
+      "user_tag": "user",
+      "assistant_tag": "assistant",
+      "function_tag": "function_call",
+      "observation_tag": "observation"
+    }
+  },
+  "scigraph_multitask_val": {
+    "file_name": "multitask_sft_val.json",
+    "formatting": "sharegpt",
+    "columns": {
+      "messages": "messages",
+      "tools": "tools"
+    },
+    "tags": {
+      "role_tag": "role",
+      "content_tag": "content",
+      "system_tag": "system",
+      "user_tag": "user",
+      "assistant_tag": "assistant",
+      "function_tag": "function_call",
+      "observation_tag": "observation"
+    }
+  },
+  "scigraph_multitask_test": {
+    "file_name": "multitask_sft_test.json",
+    "formatting": "sharegpt",
+    "columns": {
+      "messages": "messages",
+      "tools": "tools"
+    },
+    "tags": {
+      "role_tag": "role",
+      "content_tag": "content",
+      "system_tag": "system",
+      "user_tag": "user",
+      "assistant_tag": "assistant",
+      "function_tag": "function_call",
+      "observation_tag": "observation"
+    }
+  }
+}

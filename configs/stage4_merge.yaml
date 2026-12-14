@@ -1,0 +1,9 @@
+model_name_or_path: models/Qwen2.5-7B-Instruct
+adapter_name_or_path: saves/stage4/sft
+finetuning_type: lora
+template: qwen
+export_dir: models/scigraph-v4-sft
+export_size: 4
+export_device: cpu
+export_legacy_format: false
+infer_dtype: bfloat16

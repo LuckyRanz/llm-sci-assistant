@@ -1,0 +1,161 @@
+{
+  "source": "https://nlp.cs.washington.edu/sciIE/data/sciERC_processed.tar.gz",
+  "seed": 42,
+  "sampling": "45/25/15/15 without replacement; train only",
+  "splits": {
+    "train": {
+      "documents": 350,
+      "sentences": 1861,
+      "paragraphs": 620,
+      "positive_sentences": 1366,
+      "sentence_gold_triples": 3212,
+      "paragraph_coref_substitutions": 180,
+      "source_cards": [
+        "p-lora-2022",
+        "p-qlora-2023",
+        "p-vllm-2023",
+        "p-xlstm-2024",
+        "p-tvfemd-wu-2026",
+        "p-pca-jp2k-2007",
+        "p-mwcnet-2026"
+      ],
+      "available": {
+        "graph": 2481,
+        "agent": 985,
+        "raft": 1366,
+        "replay": 374
+      },
+      "selected": {
+        "graph": 1116,
+        "agent": 620,
+        "raft": 372,
+        "replay": 372
+      },
+      "sft_rows": 2480,
+      "by_type": {
+        "agent_arxiv_plan_only": 6,
+        "agent_compare_gap": 33,
+        "agent_coreference": 36,
+        "agent_extract_gold_replay": 429,
+        "agent_library": 4,
+        "agent_search": 41,
+        "agent_teacher_distilled": 4,
+        "agent_writing": 67,
+        "graph_paragraph": 283,
+        "graph_sentence": 833,
+        "raft_abstain": 42,
+        "raft_cited_qa": 275,
+        "raft_misattribution": 55,
+        "replay_reading_card": 7,
+        "replay_related_work_en": 323,
+        "replay_related_work_zh": 21,
+        "replay_research_gap": 21
+      }
+    },
+    "val": {
+      "documents": 50,
+      "sentences": 275,
+      "paragraphs": 95,
+      "positive_sentences": 187,
+      "sentence_gold_triples": 455,
+      "paragraph_coref_substitutions": 19,
+      "source_cards": [
+        "p-scierc-2018",
+        "p-patchtst-2023",
+        "p-ccsds-2019"
+      ],
+      "available": {
+        "graph": 370,
+        "agent": 127,
+        "raft": 187,
+        "replay": 56
+      },
+      "selected": {
+        "graph": 370,
+        "agent": 127,
+        "raft": 187,
+        "replay": 56
+      },
+      "sft_rows": 740,
+      "by_type": {
+        "agent_arxiv_plan_only": 3,
+        "agent_compare_gap": 4,
+        "agent_coreference": 7,
+        "agent_extract_gold_replay": 95,
+        "agent_library": 3,
+        "agent_search": 7,
+        "agent_writing": 8,
+        "graph_paragraph": 95,
+        "graph_sentence": 275,
+        "raft_abstain": 24,
+        "raft_cited_qa": 140,
+        "raft_misattribution": 23,
+        "replay_reading_card": 3,
+        "replay_related_work_en": 47,
+        "replay_related_work_zh": 3,
+        "replay_research_gap": 3
+      }
+    },
+    "test": {
+      "documents": 100,
+      "sentences": 551,
+      "paragraphs": 188,
+      "positive_sentences": 397,
+      "sentence_gold_triples": 974,
+      "paragraph_coref_substitutions": 51,
+      "source_cards": [
+        "p-paperqa2-2024",
+        "p-itransformer-2024",
+        "p-ctcsn-ref"
+      ],
+      "available": {
+        "graph": 739,
+        "agent": 226,
+        "raft": 397,
+        "replay": 96
+      },
+      "selected": {
+        "graph": 739,
+        "agent": 226,
+        "raft": 397,
+        "replay": 96
+      },
+      "sft_rows": 1458,
+      "by_type": {
+        "agent_arxiv_plan_only": 3,
+        "agent_compare_gap": 4,
+        "agent_coreference": 7,
+        "agent_extract_gold_replay": 194,
+        "agent_library": 3,
+        "agent_search": 7,
+        "agent_writing": 8,
+        "graph_paragraph": 188,
+        "graph_sentence": 551,
+        "raft_abstain": 50,
+        "raft_cited_qa": 297,
+        "raft_misattribution": 50,
+        "replay_reading_card": 3,
+        "replay_related_work_en": 87,
+        "replay_related_work_zh": 3,
+        "replay_research_gap": 3
+      }
+    }
+  },
+  "teacher_accepted": 4,
+  "teacher_model": "deepseek-v4-flash-ga-260731",
+  "overlap": {
+    "train-val": {
+      "source_ids": 0,
+      "sft_prompts": 0
+    },
+    "train-test": {
+      "source_ids": 0,
+      "sft_prompts": 0
+    },
+    "val-test": {
+      "source_ids": 0,
+      "sft_prompts": 0
+    }
+  },
+  "grpo_rows": 1224
+}

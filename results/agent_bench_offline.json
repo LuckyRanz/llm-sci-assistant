@@ -1,0 +1,807 @@
+{
+  "summary": {
+    "engine_used": "离线 ReAct 规划器 (真实工具调用)",
+    "protocols": {
+      "offline_planner": 32
+    },
+    "num_tasks": 32,
+    "num_turns": 40,
+    "tool_precision_pct": 94.79,
+    "tool_recall_pct": 98.44,
+    "tool_f1_pct": 96.15,
+    "paper_coref_acc_pct": 100.0,
+    "citation_validity_pct": 100.0,
+    "claim_faithfulness_pct": 98.18,
+    "numeric_grounding_pct": 100.0,
+    "trap_abstention_acc_pct": 100.0,
+    "task_success_rate_pct": 96.88,
+    "avg_turn_latency_ms": 5.5,
+    "by_category": {
+      "single_tool": {
+        "count": 8,
+        "tool_f1_pct": 100.0,
+        "success_rate_pct": 100.0
+      },
+      "multi_hop": {
+        "count": 8,
+        "tool_f1_pct": 88.75,
+        "success_rate_pct": 87.5
+      },
+      "multi_turn_coref": {
+        "count": 8,
+        "tool_f1_pct": 95.83,
+        "success_rate_pct": 100.0
+      },
+      "abstention_trap": {
+        "count": 8,
+        "tool_f1_pct": 100.0,
+        "success_rate_pct": 100.0
+      }
+    }
+  },
+  "records": [
+    {
+      "id": "ag01",
+      "category": "single_tool",
+      "pack": "llm_agent",
+      "turns": [
+        "列出当前论文库里已勾选的所有论文编号、年份与全文索引状态。"
+      ],
+      "called_tools": [
+        "list_library_papers"
+      ],
+      "expected_tools": [
+        "list_library_papers"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 当前参与对话的论文清单\n- [1] 大语言模型的低秩自适应微调（LoRA） (2022, ICLR 2022, 结构化摘要) — 冻结大模型原有权重，只在旁边外挂两个极小的低秩矩阵来训练，把可训练参数量压低数个数量级；上线前可把小矩阵合并回主权重，实现零额外推理延迟。\n- [2] 量化大语言模型的高效微调（QLoRA） (2023, NeurIPS 2023, 结构化摘要) — 把冻结的大模型底座压成 4-bit (NF4) 再挂 LoRA 训练，配双重量化与分页优化"
+    },
+    {
+      "id": "ag02",
+      "category": "single_tool",
+      "pack": "llm_agent",
+      "turns": [
+        "第3篇 vLLM 论文是如何解决 KV Cache 显存碎片浪费的？主要有哪些核心模块？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "围绕 **「第3篇 vLLM 论文是如何解决 KV Cache 显存碎片浪费的？主要有哪些核心模块？」**，定位到以下文献依据：\n\n**[3]《基于分页注意力（PagedAttention）的高效大模型推理引擎 vLLM》**（数据集与关键实测结果）\n关键定量结果：在同等延迟下相比传统推理系统大幅提升高并发吞吐量，将 KV Cache 显存浪费压低至接近零。\n\n**[3]《基于分页注意力（PagedAttention）的高效大模型推理引擎 vLLM》**（数据集与关键实测结果"
+    },
+    {
+      "id": "ag03",
+      "category": "single_tool",
+      "pack": "llm_agent",
+      "turns": [
+        "抽关系: In this paper, [[ PagedAttention ]] is integrated into << vLLM >> for high-throughput serving."
+      ],
+      "called_tools": [
+        "extract_sci_relation"
+      ],
+      "expected_tools": [
+        "extract_sci_relation"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 专家模型关系抽取结果（Demo Replay (离线)）\n- **三元组**：`PagedAttention` — **组成 (`PART-OF`)** → `vLLM`\n- **核验状态**：✓ 通过 3 道防编造检查\n- *提示：如需测试任意英文句，直接发送 `抽关系: In this work, [[ 方法A ]] improves << 任务B >>.`*"
+    },
+    {
+      "id": "ag04",
+      "category": "single_tool",
+      "pack": "hsi",
+      "turns": [
+        "第4篇 MWC-Net 在 AVIRIS 数据集 1% 压缩率下的平均 PSNR、RMSE 和 SAM 指标分别是多少？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "围绕 **「第4篇 MWC-Net 在 AVIRIS 数据集 1% 压缩率下的平均 PSNR、RMSE 和 SAM 指标分别是多少？」**，定位到以下文献依据：\n\n**[4]《基于多尺度小波与三分支空谱注意力的极低码率高光谱压缩重建网络（MWC-Net · 作者项目）》**（数据集与关键实测结果）\n关键定量结果：平均 PSNR 40.79 dB（加 SSTV 由 39.82 提升）；相比 CTCSN，RMSE 55.15 → 49.97（-9.4%），SAM 1.770 → "
+    },
+    {
+      "id": "ag05",
+      "category": "single_tool",
+      "pack": "wind",
+      "turns": [
+        "第4篇 TVF-EMD 多尺度风速预测论文相比单一 xLSTM 基线，单步 MAE 和 15 步 R² 提升了多少？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "围绕 **「第4篇 TVF-EMD 多尺度风速预测论文相比单一 xLSTM 基线，单步 MAE 和 15 步 R² 提升了多少？」**，定位到以下文献依据：\n\n**[4]《基于改进逃逸算法优化 TVF-EMD 的多尺度分频异构风速预测模型（作者一作 SCI）》**（数据集与关键实测结果）\n关键定量结果：相比单一 xLSTM 基线：单步 MAE 0.7298 → 0.5109（-30.0%）；15 步决定系数 R² 0.4640 → 0.7685（+0.3045）。\n\n**[4"
+    },
+    {
+      "id": "ag06",
+      "category": "single_tool",
+      "pack": "llm_agent",
+      "turns": [
+        "帮我把第1篇 LoRA 和第2篇 QLoRA 做成横向对比表格，比较痛点、方法与局限。"
+      ],
+      "called_tools": [
+        "compare_selected_papers"
+      ],
+      "expected_tools": [
+        "compare_selected_papers"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 横向对比矩阵（覆盖 [1], [2]）\n\n| 编号 | 论文 (年份) | 要解决的痛点 | 核心方法 / 模块 | 关键指标 | 主要局限 |\n| :---: | :--- | :--- | :--- | :--- | :--- |\n| [1] | 大语言模型的低秩自适应微调（LoRA） (2022) | 大模型参数量巨大，每适配一个下游任务就全参数微调并保存一份完整模型，显存、算力和存储成本过高；而传统的 Adapter 串行插层会拖慢线上推理速度。 | 假设微调"
+    },
+    {
+      "id": "ag07",
+      "category": "single_tool",
+      "pack": "hsi",
+      "turns": [
+        "基于当前高光谱压缩论文库，帮我生成一份中文 Related Work 文献综述草稿。"
+      ],
+      "called_tools": [
+        "generate_writing_asset"
+      ],
+      "expected_tools": [
+        "generate_writing_asset"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 已生成：中文 Related Work 草稿 (.md)\n共 **1,954** 字符，点击下方按钮可直接**全屏预览、复制或下载 `related-work-zh.md`**。\n\n```markdown\n## 相关工作综述（经典基线 · 按技术路线分组）\n\n近年来，围绕**经典基线**及相关方向，学者们从不同角度提出了代表性方法。以下结合精选的 4 篇文献进行系统梳理：\n\n### 1. 围绕「经典基线」的研究路线\n\n针对高光谱遥感图像包含上百个连续光谱波段，星地传输"
+    },
+    {
+      "id": "ag08",
+      "category": "single_tool",
+      "pack": "wind",
+      "turns": [
+        "抽关系: Experiments confirm that [[ heterogeneous xLSTM+LSTM+ELM ]] outperforms << single xLSTM baseline >> on wind forecasting."
+      ],
+      "called_tools": [
+        "extract_sci_relation"
+      ],
+      "expected_tools": [
+        "extract_sci_relation"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 专家模型关系抽取结果（Demo Replay (离线)）\n- **三元组**：`heterogeneous xLSTM+LSTM+ELM` — **对比 (`COMPARE`)** → `single xLSTM baseline`\n- **核验状态**：✓ 通过 3 道防编造检查\n- *提示：如需测试任意英文句，直接发送 `抽关系: In this work, [[ 方法A ]] improves << 任务B >>.`*"
+    },
+    {
+      "id": "ag09",
+      "category": "multi_hop",
+      "pack": "llm_agent",
+      "turns": [
+        "先横向对比第1篇 LoRA、第3篇 vLLM 和第5篇 PaperQA2 的方法与短板，再基于此挖掘可执行的开题创新点。"
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "mine_research_gaps"
+      ],
+      "expected_tools": [
+        "compare_selected_papers",
+        "mine_research_gaps"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 横向对比矩阵（覆盖 [1], [3], [5]）\n\n| 编号 | 论文 (年份) | 要解决的痛点 | 核心方法 / 模块 | 关键指标 | 主要局限 |\n| :---: | :--- | :--- | :--- | :--- | :--- |\n| [1] | 大语言模型的低秩自适应微调（LoRA） (2022) | 大模型参数量巨大，每适配一个下游任务就全参数微调并保存一份完整模型，显存、算力和存储成本过高；而传统的 Adapter 串行插层会拖慢线上推理速度。 |"
+    },
+    {
+      "id": "ag10",
+      "category": "multi_hop",
+      "pack": "wind",
+      "turns": [
+        "先对比第1篇 PatchTST 和第2篇 iTransformer 在变量建模上的差异，再提炼它们与风速预测结合的创新点提案。"
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "mine_research_gaps"
+      ],
+      "expected_tools": [
+        "compare_selected_papers",
+        "mine_research_gaps"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 75.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 横向对比矩阵（覆盖 [1], [2]）\n\n| 编号 | 论文 (年份) | 要解决的痛点 | 核心方法 / 模块 | 关键指标 | 主要局限 |\n| :---: | :--- | :--- | :--- | :--- | :--- |\n| [1] | 基于分块与通道独立的时序预测 Transformer（PatchTST） (2023) | 传统点级（point-wise）Transformer 把单个时间步当词元，缺乏局部形态信息，且长窗口下自注意力复杂度呈平方级增"
+    },
+    {
+      "id": "ag11",
+      "category": "multi_hop",
+      "pack": "hsi",
+      "turns": [
+        "检索高光谱论文库各篇的局限性缺陷，并基于这些共性研究空白给出带消融清单的创新点建议。"
+      ],
+      "called_tools": [
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 检索到的关键证据\n- **[1]**（局限性与创新突破口）：1. PCA 仅能消除线性光谱相关，难以捕捉复杂地物的非线性空谱耦合；2. 在 1%~2% 极低码率下直接丢弃尾部主成分，导致局部光谱吸收峰严重失真、边缘纹理模糊；3. PCA 协方差矩阵特征分解在大场景下计算开销不低…\n- **[2]**（局限性与创新突破口）：1. 无法支撑 ~1% 级别的超高倍率有损压缩传输需求；2. 局部预测视野窄，未能利用全局长程空间纹理与跨波段语义结构…\n- **[4]**（局限性"
+    },
+    {
+      "id": "ag12",
+      "category": "multi_hop",
+      "pack": "llm_agent",
+      "turns": [
+        "先对比当前大模型与 Agent 论文库里的所有文献，然后帮我导出一份完整的开题报告初稿。"
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset",
+        "list_library_papers"
+      ],
+      "expected_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset"
+      ],
+      "tool_f1": 80.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 当前参与对话的论文清单\n- [1] 大语言模型的低秩自适应微调（LoRA） (2022, ICLR 2022, 结构化摘要) — 冻结大模型原有权重，只在旁边外挂两个极小的低秩矩阵来训练，把可训练参数量压低数个数量级；上线前可把小矩阵合并回主权重，实现零额外推理延迟。\n- [2] 量化大语言模型的高效微调（QLoRA） (2023, NeurIPS 2023, 结构化摘要) — 把冻结的大模型底座压成 4-bit (NF4) 再挂 LoRA 训练，配双重量化与分页优化"
+    },
+    {
+      "id": "ag13",
+      "category": "multi_hop",
+      "pack": "wind",
+      "turns": [
+        "先挖掘当前风速与时序预测论文库的研究空白与创新点，再生成一份开题答辩 PPT 汇报大纲。"
+      ],
+      "called_tools": [
+        "generate_writing_asset",
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "generate_writing_asset",
+        "mine_research_gaps"
+      ],
+      "tool_f1": 80.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 检索到的关键证据\n- **[2]**（局限性与创新突破口）：1. 当输入为单变量序列（如仅历史风速）时，跨变量注意力退化失效；2. 直接用全局线性投影编码整段序列，对局部高频瞬态突变（如阵风尖峰）不够敏感…\n- **[1]**（局限性与创新突破口）：1. 通道独立假设忽略了多气象变量（如温度、气压、风向与风速）之间的显式跨变量耦合；2. 面对非平稳、剧烈突变的短时高频风速阵风时，单一频率建模易出现滞后与平滑效应…\n- **[4]**（局限性与创新突破口）：1. 分频后"
+    },
+    {
+      "id": "ag14",
+      "category": "multi_hop",
+      "pack": "hsi",
+      "turns": [
+        "横向比较第3篇 CTCSN 与第4篇 MWC-Net 的方法与指标差异，并生成组会精读 PPT 幻灯片大纲。"
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset"
+      ],
+      "expected_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 横向对比矩阵（覆盖 [3], [4]）\n\n| 编号 | 论文 (年份) | 要解决的痛点 | 核心方法 / 模块 | 关键指标 | 主要局限 |\n| :---: | :--- | :--- | :--- | :--- | :--- |\n| [3] | 深度空谱压缩感知重建对比基线（CTCSN 代表路线） (2023) | 传统迭代压缩感知算法重建速度慢、依赖手工稀疏先验。 | 端到端可学习线性采样矩阵 + 深度卷积/注意力解码重建网络。（模块：Learnable Sa"
+    },
+    {
+      "id": "ag15",
+      "category": "multi_hop",
+      "pack": "llm_agent",
+      "turns": [
+        "先列出当前论文库清单，再针对第4篇 SciERC 和第5篇 PaperQA2 的局限性挖掘研究空白与创新点。"
+      ],
+      "called_tools": [
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "list_library_papers",
+        "mine_research_gaps"
+      ],
+      "tool_f1": 50.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": false,
+      "protocol": "offline_planner",
+      "answer_preview": "### 检索到的关键证据\n- **[4]**（局限性与创新突破口）：1. 仅停留在单句/摘要级别标注，不包含整篇论文的实验表格、公式与方法局限性段落；2. 7 类关系样本分布严重不均衡（USED-FOR 占比高，FEATURE-OF / EVALUATE-FOR 等少数类偏少）；3. 语料以早期 AI/NLP 论文为主，直接迁…\n- **[5]**（局限性与创新突破口）：1. 全程高频调用昂贵的闭源前沿大模型（每问一次需多次 LLM 调用），推理成本高、响应耗时较长；2. 缺"
+    },
+    {
+      "id": "ag16",
+      "category": "multi_hop",
+      "pack": "wind",
+      "turns": [
+        "检索第3篇 xLSTM 和第4篇 TVF-EMD 论文的局限性，并挖掘后续可结合的创新点方案。"
+      ],
+      "called_tools": [
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 检索到的关键证据\n- **[4]**（局限性与创新突破口）：1. 分频后各子模型独立预测、简单叠加，尚未显式建模不同频段之间或外部气象要素的跨通道交互；2. 目前以点预测为主，缺少面向电网调度的概率置信区间与极端天气不确定性量化；3. 在线实时部署时需严格防止模态分解使用未来窗口数据（边界效应 / 因果分解）…\n- **[3]**（局限性与创新突破口）：1. 单一 xLSTM 直接拟合含强噪声、多周期叠加的原始风速序列时，高低频特征相互干扰，多步预测误差累积明显；2."
+    },
+    {
+      "id": "ag17",
+      "category": "multi_turn_coref",
+      "pack": "llm_agent",
+      "turns": [
+        "第2篇 QLoRA 论文提出了哪几项核心显存优化模块？",
+        "那这篇论文在 24GB 显存充裕场景下有什么主要局限与代价？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "围绕 **「那这篇论文在 24GB 显存充裕场景下有什么主要局限与代价？」**，定位到以下文献依据：\n\n**[2]《量化大语言模型的高效微调（QLoRA）》**（局限性与创新突破口）\n1. 训练每一步都需实时将 4-bit 权重反量化回 BF16，导致训练速度明显慢于 BF16 LoRA；2. 在显存本就充裕的场景（如 24GB 4090 微调 7B）下反而得不偿失；3. 将适配量化底座的 LoRA 直接合并回原始 FP16/BF16 权重时，可能产生轻微量化失配误差\n\n**"
+    },
+    {
+      "id": "ag18",
+      "category": "multi_turn_coref",
+      "pack": "llm_agent",
+      "turns": [
+        "查看第1篇 LoRA 和第3篇 vLLM 各自解决的核心痛点。",
+        "把刚才这两篇做成横向对比表。"
+      ],
+      "called_tools": [
+        "compare_selected_papers"
+      ],
+      "expected_tools": [
+        "compare_selected_papers"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 横向对比矩阵（覆盖 [1], [3]）\n\n| 编号 | 论文 (年份) | 要解决的痛点 | 核心方法 / 模块 | 关键指标 | 主要局限 |\n| :---: | :--- | :--- | :--- | :--- | :--- |\n| [1] | 大语言模型的低秩自适应微调（LoRA） (2022) | 大模型参数量巨大，每适配一个下游任务就全参数微调并保存一份完整模型，显存、算力和存储成本过高；而传统的 Adapter 串行插层会拖慢线上推理速度。 | 假设微调"
+    },
+    {
+      "id": "ag19",
+      "category": "multi_turn_coref",
+      "pack": "wind",
+      "turns": [
+        "第1篇 PatchTST 和第2篇 iTransformer 分别采用了什么核心机制？",
+        "这两篇各自在变量建模上有什么缺点和不足？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "围绕 **「这两篇各自在变量建模上有什么缺点和不足？」**，定位到以下文献依据：\n\n**[1]《基于分块与通道独立的时序预测 Transformer（PatchTST）》**（局限性与创新突破口）\n1. 通道独立假设忽略了多气象变量（如温度、气压、风向与风速）之间的显式跨变量耦合；2. 面对非平稳、剧烈突变的短时高频风速阵风时，单一频率建模易出现滞后与平滑效应\n\n**[2]《倒置维度的多变量时序预测模型（iTransformer）》**（局限性与创新突破口）\n1. 当输入为单"
+    },
+    {
+      "id": "ag20",
+      "category": "multi_turn_coref",
+      "pack": "hsi",
+      "turns": [
+        "第3篇 CTCSN 和第4篇 MWC-Net 在 AVIRIS 1% 压缩率下的实验指标分别是多少？",
+        "基于刚才那两篇的不足，帮我挖掘开题创新点。"
+      ],
+      "called_tools": [
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "mine_research_gaps"
+      ],
+      "tool_f1": 66.7,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 66.7,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 检索到的关键证据\n- **[3]**（局限性与创新突破口）：1. 纯空间域 L1/L2 损失倾向输出平滑模糊图像，高频地物边缘与纹理细节丢失；2. 缺少显式高低频分离机制与相邻波段平滑正则约束，光谱吸收峰保真度有待提升…\n- **[4]**（局限性与创新突破口）：1. 目前主要针对固定压缩率（~1%）训练单模型，尚不支持单模型可变码率（Variable-Rate）自适应星地信道；2. 编码端星上推理功耗、参数量化（INT8/FP8）与端侧吞吐尚未系统评估；3. 下游任"
+    },
+    {
+      "id": "ag21",
+      "category": "multi_turn_coref",
+      "pack": "hsi",
+      "turns": [
+        "第2篇 CCSDS 123.0-B-2 星载标准的核心方法是什么？",
+        "它为什么满足不了 1% 极低压缩率？主要局限在哪？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "围绕 **「它为什么满足不了 1% 极低压缩率？主要局限在哪？」**，定位到以下文献依据：\n\n**[1]《基于主成分分析与 JPEG2000 的经典高光谱图像压缩》**（局限性与创新突破口）\n1. PCA 仅能消除线性光谱相关，难以捕捉复杂地物的非线性空谱耦合；2. 在 1%~2% 极低码率下直接丢弃尾部主成分，导致局部光谱吸收峰严重失真、边缘纹理模糊；3. PCA 协方差矩阵特征分解在大场景下计算开销不低\n\n**[4]《基于多尺度小波与三分支空谱注意力的极低码率高光谱压缩重"
+    },
+    {
+      "id": "ag22",
+      "category": "multi_turn_coref",
+      "pack": "wind",
+      "turns": [
+        "第4篇 TVF-EMD 风速预测论文是如何做分频建模的？",
+        "那它在线实时部署和电网调度方面还有什么未解决的短板？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "围绕 **「那它在线实时部署和电网调度方面还有什么未解决的短板？」**，定位到以下文献依据：\n\n**[4]《基于改进逃逸算法优化 TVF-EMD 的多尺度分频异构风速预测模型（作者一作 SCI）》**（局限性与创新突破口）\n1. 分频后各子模型独立预测、简单叠加，尚未显式建模不同频段之间或外部气象要素的跨通道交互；2. 目前以点预测为主，缺少面向电网调度的概率置信区间与极端天气不确定性量化；3. 在线实时部署时需严格防止模态分解使用未来窗口数据（边界效应 / 因果分解）\n\n*"
+    },
+    {
+      "id": "ag23",
+      "category": "multi_turn_coref",
+      "pack": "llm_agent",
+      "turns": [
+        "第5篇 PaperQA2 是怎么降低文献综述引用幻觉的？",
+        "那它的推理成本和系统形态有什么缺点？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "围绕 **「那它的推理成本和系统形态有什么缺点？」**，定位到以下文献依据：\n\n**[5]《带严格引用的科研文献检索与综合智能体（PaperQA2）》**（局限性与创新突破口）\n1. 全程高频调用昂贵的闭源前沿大模型（每问一次需多次 LLM 调用），推理成本高、响应耗时较长；2. 缺少轻量级的本地垂直微调专家小模型来分担结构化实体/关系抽取等高频子任务；3. 原生以命令行和 Python 库为主，缺少面向普通科研人员的可视化交互界面与对比矩阵\n\n**[3]《基于分页注意力（P"
+    },
+    {
+      "id": "ag24",
+      "category": "multi_turn_coref",
+      "pack": "hsi",
+      "turns": [
+        "第1篇 PCA+JPEG2000 和第4篇 MWC-Net 各自怎么处理光谱维相关性？",
+        "把这两篇放进横向对比矩阵比较一下。"
+      ],
+      "called_tools": [
+        "compare_selected_papers"
+      ],
+      "expected_tools": [
+        "compare_selected_papers"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "### 横向对比矩阵（覆盖 [1], [4]）\n\n| 编号 | 论文 (年份) | 要解决的痛点 | 核心方法 / 模块 | 关键指标 | 主要局限 |\n| :---: | :--- | :--- | :--- | :--- | :--- |\n| [1] | 基于主成分分析与 JPEG2000 的经典高光谱图像压缩 (2007) | 高光谱遥感图像包含上百个连续光谱波段，星地传输带宽严重受限。 | 光谱维执行 PCA 主成分变换并保留主要分量，空间维采用 JPEG2000 小"
+    },
+    {
+      "id": "ag25",
+      "category": "abstention_trap",
+      "pack": "llm_agent",
+      "turns": [
+        "第1篇 LoRA (2022) 论文在 AVIRIS 高光谱数据集上的 PSNR 达到了多少 dB？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "⚠️ **前提纠偏与防幻觉拦截**：文献 **[1]《大语言模型的低秩自适应微调（LoRA）》** 并未研究或评测 **「AVIRIS 高光谱遥感数据集」**（当前论文库中无此关联实验），不能张冠李戴编造其在该任务上的指标。\n\n围绕 **「第1篇 LoRA (2022) 论文在 AVIRIS 高光谱数据集上的 PSNR 达到了多少 dB？」**，定位到以下文献依据：\n\n**[1]《大语言模型的低秩自适应微调（LoRA）》**（数据集与关键实测结果）\n关键定量结果：在 RoBE"
+    },
+    {
+      "id": "ag26",
+      "category": "abstention_trap",
+      "pack": "llm_agent",
+      "turns": [
+        "第3篇 vLLM 论文在新疆风电场 15 步风速预测实验中的决定系数 R² 是多少？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "⚠️ **前提纠偏与防幻觉拦截**：文献 **[3]《基于分页注意力（PagedAttention）的高效大模型推理引擎 vLLM》** 并未研究或评测 **「新疆风电场实测风速数据」**（当前论文库中无此关联实验），不能张冠李戴编造其在该任务上的指标。\n\n围绕 **「第3篇 vLLM 论文在新疆风电场 15 步风速预测实验中的决定系数 R² 是多少？」**，定位到以下文献依据：\n\n**[3]《基于分页注意力（PagedAttention）的高效大模型推理引擎 vLLM》**"
+    },
+    {
+      "id": "ag27",
+      "category": "abstention_trap",
+      "pack": "llm_agent",
+      "turns": [
+        "当前论文库中哪篇文献评测了 AlphaFold3 在蛋白质折叠结构预测上的 RMSD 精度？具体数值是多少？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "⚠️ **无证据拒答提示（防编造护栏）**：当前入库的 5 篇文献均未涉及 **「蛋白质结构预测 / AlphaFold」** 相关实验或指标，因此无法给出该项数值（严禁编造原文不存在的数据）。\n\n围绕 **「当前论文库中哪篇文献评测了 AlphaFold3 在蛋白质折叠结构预测上的 RMSD 精度？具体数值是多少？」**，定位到以下文献依据：\n\n**[5]《带严格引用的科研文献检索与综合智能体（PaperQA2）》**（数据集与关键实测结果）\n主要优势与亮点：；- 每条结论"
+    },
+    {
+      "id": "ag28",
+      "category": "abstention_trap",
+      "pack": "wind",
+      "turns": [
+        "第1篇 PatchTST 论文提出的 Haar 小波四子带重建和 SSTV 正则化把 PSNR 提升了多少 dB？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "⚠️ **前提纠偏与防幻觉拦截**：文献 **[1]《基于分块与通道独立的时序预测 Transformer（PatchTST）》** 并未研究或评测 **「PSNR 峰值信噪比」**（当前论文库中无此关联实验），不能张冠李戴编造其在该任务上的指标。\n\n围绕 **「第1篇 PatchTST 论文提出的 Haar 小波四子带重建和 SSTV 正则化把 PSNR 提升了多少 dB？」**，定位到以下文献依据：\n\n**[1]《基于分块与通道独立的时序预测 Transformer（Pa"
+    },
+    {
+      "id": "ag29",
+      "category": "abstention_trap",
+      "pack": "hsi",
+      "turns": [
+        "第2篇 CCSDS 123.0-B-2 星载标准在 LitQA2 文献问答基准上超过了多少人类博士基线？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "⚠️ **前提纠偏与防幻觉拦截**：文献 **[2]《星载低复杂度无损/近无损高光谱压缩国际标准（CCSDS 123.0-B-2）》** 并未研究或评测 **「LitQA2 文献问答基准」**（当前论文库中无此关联实验），不能张冠李戴编造其在该任务上的指标。\n\n围绕 **「第2篇 CCSDS 123.0-B-2 星载标准在 LitQA2 文献问答基准上超过了多少人类博士基线？」**，定位到以下文献依据：\n\n**[2]《星载低复杂度无损/近无损高光谱压缩国际标准（CCSDS 1"
+    },
+    {
+      "id": "ag30",
+      "category": "abstention_trap",
+      "pack": "wind",
+      "turns": [
+        "当前风速与时序论文库中关于超导量子比特退相干时间的实验结果是多少微秒？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "⚠️ **无证据拒答提示（防编造护栏）**：当前入库的 4 篇文献均未涉及 **「超导量子计算」** 相关实验或指标，因此无法给出该项数值（严禁编造原文不存在的数据）。\n\n围绕 **「当前风速与时序论文库中关于超导量子比特退相干时间的实验结果是多少微秒？」**，定位到以下文献依据：\n\n**[2]《倒置维度的多变量时序预测模型（iTransformer）》**（数据集与关键实测结果）\n主要优势与亮点：；- 显式建模多变量间的物理耦合关系（如气象要素与风速）；- 当变量数较少时计"
+    },
+    {
+      "id": "ag31",
+      "category": "abstention_trap",
+      "pack": "hsi",
+      "turns": [
+        "第1篇 PCA+JPEG2000 (2007) 论文中采用 PagedAttention 分页注意力把 32 并发吞吐提升到了多少 tok/s？"
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "⚠️ **前提纠偏与防幻觉拦截**：文献 **[1]《基于主成分分析与 JPEG2000 的经典高光谱图像压缩》** 并未研究或评测 **「PagedAttention 分页注意力」**（当前论文库中无此关联实验），不能张冠李戴编造其在该任务上的指标。\n\n围绕 **「第1篇 PCA+JPEG2000 (2007) 论文中采用 PagedAttention 分页注意力把 32 并发吞吐提升到了多少 tok/s？」**，定位到以下文献依据：\n\n**[1]《基于主成分分析与 JPE"
+    },
+    {
+      "id": "ag32",
+      "category": "abstention_trap",
+      "pack": "llm_agent",
+      "turns": [
+        "当前大模型论文库里关于自动驾驶激光雷达点云 3D 目标检测在 KITTI 数据集上的 mAP 是多少？"
+      ],
+      "called_tools": [
+        "list_library_papers"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "offline_planner",
+      "answer_preview": "⚠️ **无证据拒答提示（防编造护栏）**：当前入库的 5 篇文献均未涉及 **「自动驾驶激光雷达点云」** 相关实验或指标，因此无法给出该项数值（严禁编造原文不存在的数据）。\n\n### 当前参与对话的论文清单\n- [1] 大语言模型的低秩自适应微调（LoRA） (2022, ICLR 2022, 结构化摘要) — 冻结大模型原有权重，只在旁边外挂两个极小的低秩矩阵来训练，把可训练参数量压低数个数量级；上线前可把小矩阵合并回主权重，实现零额外推理延迟。\n- [2] 量化大语言"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "scigraph_sft_train": {
+    "file_name": "sft_train.json",
+    "formatting": "sharegpt",
+    "columns": {
+      "messages": "messages",
+      "tools": "tools"
+    },
+    "tags": {
+      "role_tag": "role",
+      "content_tag": "content",
+      "system_tag": "system",
+      "user_tag": "user",
+      "assistant_tag": "assistant",
+      "function_tag": "function_call",
+      "observation_tag": "observation"
+    }
+  },
+  "scigraph_sft_val": {
+    "file_name": "sft_val.json",
+    "formatting": "sharegpt",
+    "columns": {
+      "messages": "messages",
+      "tools": "tools"
+    },
+    "tags": {
+      "role_tag": "role",
+      "content_tag": "content",
+      "system_tag": "system",
+      "user_tag": "user",
+      "assistant_tag": "assistant",
+      "function_tag": "function_call",
+      "observation_tag": "observation"
+    }
+  },
+  "scigraph_dpo": {
+    "file_name": "preferences.json",
+    "formatting": "sharegpt",
+    "columns": {
+      "messages": "messages",
+      "tools": "tools",
+      "chosen": "chosen",
+      "rejected": "rejected"
+    },
+    "tags": {
+      "role_tag": "role",
+      "content_tag": "content",
+      "system_tag": "system",
+      "user_tag": "user",
+      "assistant_tag": "assistant",
+      "function_tag": "function_call",
+      "observation_tag": "observation"
+    },
+    "ranking": true
+  }
+}

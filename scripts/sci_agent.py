@@ -488,14 +488,40 @@ class CorpusStore:
         }
 
 
+def _is_real_api_key(k: str) -> bool:
+    s = (k or "").strip()
+    if not s or s == "EMPTY":
+        return False
+    low = s.lower()
+    if low.startswith(("paste_", "sk-your-", "your_")):
+        return False
+    return True
+
+
 @dataclass
 class EngineConfig:
     """In-memory runtime engine settings (never persisted back to git-tracked code)."""
 
     mode: str = field(default_factory=lambda: os.getenv("SCI_MODE", "auto").strip().lower() or "auto")
-    api_url: str = field(default_factory=lambda: os.getenv("SCI_API_URL", DEFAULT_VLLM_URL).strip() or DEFAULT_VLLM_URL)
-    api_key: str = field(default_factory=lambda: os.getenv("SCI_API_KEY", "EMPTY").strip() or "EMPTY")
-    model_name: str = field(default_factory=lambda: os.getenv("SCI_MODEL_NAME", DEFAULT_VLLM_MODEL).strip() or DEFAULT_VLLM_MODEL)
+    api_url: str = field(
+        default_factory=lambda: (
+            os.getenv("SCI_API_URL", "").strip()
+            or ("https://api.deepseek.com/v1/chat/completions" if _is_real_api_key(os.getenv("DEEPSEEK_API_KEY", "")) else DEFAULT_VLLM_URL)
+        )
+    )
+    api_key: str = field(
+        default_factory=lambda: (
+            os.getenv("SCI_API_KEY", "").strip()
+            if _is_real_api_key(os.getenv("SCI_API_KEY", ""))
+            else (os.getenv("DEEPSEEK_API_KEY", "").strip() or "EMPTY")
+        )
+    )
+    model_name: str = field(
+        default_factory=lambda: (
+            os.getenv("SCI_MODEL_NAME", "").strip()
+            or ("deepseek-chat" if _is_real_api_key(os.getenv("DEEPSEEK_API_KEY", "")) else DEFAULT_VLLM_MODEL)
+        )
+    )
     timeout_s: float = 45.0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
     _last_probe_ts: float = field(default=0.0, repr=False, compare=False)
@@ -533,19 +559,17 @@ class EngineConfig:
     def resolve_active_mode(self, force_probe: bool = False) -> str:
         with self._lock:
             m = self.mode
-            has_key = bool(self.api_key and self.api_key != "EMPTY")
+            has_key = _is_real_api_key(self.api_key)
             local = self.is_local_vllm_url()
         if m == "demo":
             return "demo"
         if m == "vllm":
             return "vllm"
         if m in ("api", "openai_compat", "cloud"):
-            return "api"
-        # Auto resolution: prefer live local vLLM, else configured cloud API key, else demo
+            return "api" if (has_key or local) else "demo"
+        # Auto resolution: prefer live local vLLM / Jetson llama-server, else configured cloud API key, else demo
         if local and self.probe_local_vllm(force=force_probe):
             return "vllm"
-        if has_key and not local:
-            return "api"
         if has_key:
             return "api"
         return "demo"
@@ -553,7 +577,7 @@ class EngineConfig:
     def status_dict(self, force_probe: bool = False) -> Dict[str, Any]:
         active = self.resolve_active_mode(force_probe=force_probe)
         with self._lock:
-            has_key = bool(self.api_key and self.api_key != "EMPTY")
+            has_key = _is_real_api_key(self.api_key)
             if active == "vllm":
                 label = "本地高速模型已连接 (FP8)"
                 short_model = Path(self.model_name).name or self.model_name
@@ -621,7 +645,7 @@ CORPUS_STORE = CorpusStore()
 ENGINE_CONFIG = EngineConfig()
 
 
-def _call_llm_raw(system_prompt: str, user_content: str, doc_gold: Optional[str] = None) -> Tuple[str, str, float]:
+def _call_llm_raw(system_prompt: str, user_content: str, doc_gold: Optional[str] = None, *, max_tokens: int = 128) -> Tuple[str, str, float]:
     """Call active inference backend and return (raw_text, engine_tag, latency_ms)."""
     active = ENGINE_CONFIG.resolve_active_mode()
     t0 = time.perf_counter()
@@ -662,7 +686,7 @@ def _call_llm_raw(system_prompt: str, user_content: str, doc_gold: Optional[str]
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_content},
         ],
-        "max_tokens": 128,
+        "max_tokens": max_tokens,
         "temperature": 0.0,
     }
     resp = requests.post(url, headers=headers, json=payload, timeout=ENGINE_CONFIG.timeout_s)
@@ -1227,16 +1251,200 @@ def run_agent_query(
     }
 
 
+E2E_GRAPH_SYSTEM_PROMPT = (
+    "You are an expert scientific knowledge graph extraction model. "
+    "Given a raw, unmarked scientific passage (sentence or abstract paragraph), "
+    "jointly identify scientific entities and extract ALL semantic relation triples "
+    "present in the text using the 7-class SciERC ontology: "
+    "USED-FOR, COMPARE, PART-OF, HYPONYM-OF, FEATURE-OF, CONJUNCTION, EVALUATE-FOR. "
+    'Strict rules: 1) Output ONLY a valid JSON object of the form '
+    '{"triples": [{"head": "...", "relation": "...", "tail": "..."}]}; '
+    '2) Every "head" and "tail" MUST be an exact verbatim span copied from the passage '
+    "(resolve pronouns like 'it' or 'the proposed method' to explicit named entities when present in the passage, "
+    "otherwise copy the exact span); "
+    "3) Order triples by their appearance in the passage and do NOT output markdown code fences."
+)
+
+
+def verify_multi_triple_extraction(raw_output: str, clean_passage: str) -> Dict[str, Any]:
+    """Run 3-gate anti-hallucination audit on an unmarked multi-triple JSON output."""
+    text = (clean_passage or "").strip()
+    raw_s = (raw_output or "").strip()
+    has_fence = raw_s.startswith("```")
+
+    parsed_list: Optional[List[Dict[str, Any]]] = None
+    json_ok = False
+    json_msg = ""
+
+    if has_fence:
+        json_msg = "输出包含多余 Markdown 代码块围栏 (```)，违反纯 JSON 规范"
+    else:
+        try:
+            cand = json.loads(raw_s)
+            if isinstance(cand, dict) and isinstance(cand.get("triples"), list):
+                parsed_list = cand["triples"]
+                json_ok = True
+            elif isinstance(cand, list):
+                parsed_list = cand
+                json_ok = True
+            else:
+                json_msg = 'JSON 顶层需包含 "triples" 数组字段'
+        except Exception as exc:
+            json_msg = f"JSON 解析失败: {exc}"
+
+    valid_triples: List[Dict[str, Any]] = []
+    hallucinated_spans: List[str] = []
+    invalid_relations: List[str] = []
+    issues: List[str] = []
+
+    if not json_ok or parsed_list is None:
+        issues.append(json_msg or "非合法 JSON")
+    else:
+        json_msg = f"通过 · 解析到 {len(parsed_list)} 条候选三元组"
+        seen_keys = set()
+        for idx, item in enumerate(parsed_list):
+            if not isinstance(item, dict):
+                issues.append(f"第 {idx + 1} 项不是 JSON 对象")
+                continue
+            if not all(isinstance(item.get(k), str) for k in ("head", "tail", "relation")):
+                issues.append(f"第 {idx + 1} 项的字段必须是字符串")
+                continue
+            h, t, r = (item[k].strip() for k in ("head", "tail", "relation"))
+            if not h or not t or not r:
+                issues.append(f"第 {idx + 1} 项存在空字段")
+                continue
+            if r not in VALID_RELS:
+                invalid_relations.append(r)
+                continue
+            # A verbatim evaluation must also preserve the source's casing.
+            h_pos = text.find(h)
+            t_pos = text.find(t)
+
+            if h_pos < 0:
+                hallucinated_spans.append(h)
+                continue
+            if t_pos < 0:
+                hallucinated_spans.append(t)
+                continue
+
+            key = (h.lower(), r, t.lower())
+            if key not in seen_keys:
+                seen_keys.add(key)
+                valid_triples.append(
+                    {
+                        "head": h,
+                        "relation": r,
+                        "tail": t,
+                        "head_offset": [h_pos, h_pos + len(h)],
+                        "tail_offset": [t_pos, t_pos + len(t)],
+                    }
+                )
+
+        if invalid_relations:
+            issues.append(f"非法关系类别: {invalid_relations}")
+        if hallucinated_spans:
+            issues.append(f"拦截原文不存在的编造/改写实体: {hallucinated_spans[:4]}")
+
+    schema_ok = json_ok and all(isinstance(x, dict) and all(isinstance(x.get(k), str) and x[k].strip()
+                                  for k in ("head", "tail", "relation")) for x in (parsed_list or []))
+    rel_ok = schema_ok and not invalid_relations
+    ent_ok = schema_ok and not hallucinated_spans
+    passed = schema_ok and rel_ok and ent_ok
+
+    return {
+        "passed": passed,
+        "triples": valid_triples,
+        "total_predicted": len(parsed_list or []),
+        "valid_count": len(valid_triples),
+        "hallucinated_spans": hallucinated_spans,
+        "invalid_relations": invalid_relations,
+        "raw": raw_s,
+        "checks": {
+            "json_schema": {"ok": schema_ok, "label": "第 1 关 · 多三元组 JSON Schema 校验", "detail": json_msg if schema_ok else "输出结构或字段无效"},
+            "relation_enum": {
+                "ok": rel_ok,
+                "label": "第 2 关 · 7 类学术关系本体校验",
+                "detail": "通过 · 全部属于 7 类标准关系" if rel_ok else f"存在越界关系: {invalid_relations}",
+            },
+            "entity_grounding": {
+                "ok": ent_ok,
+                "label": "第 3 关 · 原文逐字 Span 零幻觉核验",
+                "detail": (
+                    f"通过 · {len(valid_triples)} 条三元组实体全部精确锚定原文"
+                    if ent_ok
+                    else (f"拦截幻觉实体: {hallucinated_spans[:3]}" if hallucinated_spans else "未抽出有效原文三元组")
+                ),
+            },
+        },
+        "issues": issues,
+    }
+
+
+def extract_unmarked_graph(passage: str) -> Dict[str, Any]:
+    """End-to-End unmarked sentence/paragraph multi-triple graph extractor with 3-gate verification."""
+    clean_p = strip_sentence_prefix(passage)
+    clean_p = re.sub(r"\[\[\s*(.*?)\s*\]\]", r"\1", clean_p)
+    clean_p = re.sub(r"<<\s*(.*?)\s*>>", r"\1", clean_p)
+    clean_p = re.sub(r"\s+", " ", clean_p).strip()
+    if len(clean_p) < 12:
+        return {"ok": False, "error": "请输入至少包含完整学术句的英文科研片段。"}
+
+    active = ENGINE_CONFIG.resolve_active_mode()
+    t0 = time.perf_counter()
+    if active == "demo":
+        # Offline lookup across loaded SciERC / demo sentences matching passage substrings
+        matched: List[Dict[str, str]] = []
+        seen_k = set()
+        low_p = clean_p.lower()
+        for marked_k, gold_obj in CORPUS_STORE.gold_lookup.items():
+            c_sent = parse_marked_sentence(marked_k)["clean"]
+            if c_sent and c_sent.lower() in low_p:
+                k = (gold_obj["head"].lower(), gold_obj["relation"], gold_obj["tail"].lower())
+                if k not in seen_k:
+                    seen_k.add(k)
+                    matched.append({"head": gold_obj["head"], "relation": gold_obj["relation"], "tail": gold_obj["tail"]})
+        if not matched:
+            # Lightweight NP/acronym heuristic fallback for custom offline text
+            cands = re.findall(r"\b(?:[A-Z][A-Za-z0-9\-]{1,18}(?:\s+[A-Za-z0-9\-]+){0,2}|[a-z]{4,}(?:\s+[a-z]{4,}){1,2})\b", clean_p)
+            uniq = [c for c in dict.fromkeys(cands) if c.lower() not in {"this paper", "in this", "results show", "experiments show", "however", "moreover"}]
+            if len(uniq) >= 2:
+                rel = _heuristic_demo_relation(clean_p, uniq[0], uniq[1])
+                matched.append({"head": uniq[0], "relation": rel, "tail": uniq[1]})
+        raw_out = json.dumps({"triples": matched}, ensure_ascii=False)
+        engine_tag = "Demo Replay (离线多三元组)"
+    else:
+        try:
+            raw_out, engine_tag, _ = _call_llm_raw(E2E_GRAPH_SYSTEM_PROMPT, f"Passage: {clean_p}", max_tokens=2048)
+            # Strip optional markdown code fences if a general cloud API added them, then re-serialize cleanly
+            m_fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw_out)
+            if m_fence:
+                raw_out = m_fence.group(1).strip()
+        except Exception as exc:
+            return {"ok": False, "error": f"端到端图谱抽取调用失败: {exc}", "clean": clean_p}
+
+    ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    audit = verify_multi_triple_extraction(raw_out, clean_p)
+    return {
+        "ok": audit["passed"],
+        "ms": ms,
+        "engine_used": engine_tag,
+        "active_mode": active,
+        "clean": clean_p,
+        "triples": audit["triples"],
+        "audit": audit,
+    }
+
+
 def extract_single_sentence(
     sentence: str,
     head: Optional[str] = None,
     tail: Optional[str] = None,
     simulate_hallucination: bool = False,
 ) -> Dict[str, Any]:
-    """Run single-sentence extraction accepting either [[ ]]/<< >> OR plain + head/tail."""
+    """Run extraction accepting [[ ]]/<< >>, plain + head/tail, OR unmarked end-to-end passage!"""
     raw_sent = (sentence or "").strip()
     if not raw_sent:
-        return {"ok": False, "error": "请输入英文科研句子。"}
+        return {"ok": False, "error": "请输入英文科研句子或摘要段落。"}
 
     if head and tail:
         marked, err = inject_entity_markers(raw_sent, head, tail)
@@ -1245,9 +1453,29 @@ def extract_single_sentence(
     else:
         parsed = parse_marked_sentence(raw_sent)
         if not parsed["has_markers"]:
+            # Upgrade v4.0: seamlessly execute End-to-End Unmarked Multi-Triple Extraction!
+            e2e = extract_unmarked_graph(raw_sent)
+            if not e2e.get("ok"):
+                return e2e
+            if not e2e["triples"]:
+                return {**e2e, "mode": "e2e_unmarked_multi_triple", "result": {}, "marked": e2e["clean"]}
+            first_tr = e2e["triples"][0]
+            rel_meta = RELATION_MAP.get(first_tr["relation"])
             return {
-                "ok": False,
-                "error": "请先用鼠标划词指定头/尾实体，或在句中使用 [[头实体]] 与 <<尾实体>> 标记。",
+                "ok": True,
+                "mode": "e2e_unmarked_multi_triple",
+                "ms": e2e["ms"],
+                "engine_used": e2e["engine_used"],
+                "active_mode": e2e["active_mode"],
+                "clean": e2e["clean"],
+                "marked": e2e["clean"],
+                "head_span": first_tr.get("head_offset"),
+                "tail_span": first_tr.get("tail_offset"),
+                "result": {k: first_tr[k] for k in ("head", "relation", "tail")},
+                "triples": e2e["triples"],
+                "relation_meta": rel_meta,
+                "raw": e2e["audit"]["raw"],
+                "audit": e2e["audit"],
             }
         marked = parsed["marked"]
 

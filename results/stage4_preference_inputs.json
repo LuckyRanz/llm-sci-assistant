@@ -1,0 +1,47 @@
+{
+  "passed": true,
+  "dpo_loaded_rows": 1224,
+  "grpo_source_rows": 1224,
+  "by_task": {
+    "e2e_graph": {
+      "pairs": 592,
+      "same_prompt_token_ids": 592,
+      "distinct_target_token_ids": 592,
+      "chosen_full_reward": 592,
+      "chosen_strictly_preferred": 592,
+      "max_dpo_sequence_tokens": 865,
+      "max_grpo_prompt_tokens": 396
+    },
+    "agent_tool_selection": {
+      "pairs": 632,
+      "same_prompt_token_ids": 632,
+      "distinct_target_token_ids": 632,
+      "chosen_full_reward": 632,
+      "chosen_strictly_preferred": 632,
+      "max_dpo_sequence_tokens": 1725,
+      "max_grpo_prompt_tokens": 1656
+    }
+  },
+  "dpo_cutoff": 3072,
+  "prompt_mismatch_examples": {},
+  "dpo_pairs_sha256": "daaa105ac93d779c9b186bbb878ab34958275f45a54fe3efdfb748aaaf55610c",
+  "ordered_rl_data_sha256": "5e55b878ac833b96832b02f86a9241949c60df1ddc29b01c41e2c48bb77ae8b2",
+  "dpo_tokenizer_source": "original Qwen tokenizer with LLaMA-Factory qwen template",
+  "tokenizer_files_sha256": {
+    "dpo": {
+      "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"
+    },
+    "grpo": {
+      "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"
+    }
+  },
+  "versions": {
+    "llamafactory": "0.9.4",
+    "transformers": "4.55.4",
+    "tokenizers": "0.21.4",
+    "datasets": "3.6.0",
+    "trl": "0.22.2"
+  }
+}

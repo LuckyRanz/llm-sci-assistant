@@ -1,0 +1,9 @@
+{
+  "sft_train": 2422,
+  "sft_val": 2368,
+  "rl_prompt": 1656,
+  "preference_full": 1724,
+  "rl_reference_completion": 530,
+  "eval_prompt": 1756,
+  "eval_reference_completion": 530
+}

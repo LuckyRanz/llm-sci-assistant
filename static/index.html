@@ -396,7 +396,7 @@
         </div>
         <div class="segmented" id="graph-mode-switcher" role="tablist">
           <button class="seg-btn active" data-gmode="library" type="button">论文图谱</button>
-          <button class="seg-btn" data-gmode="single" type="button">单句划词提取</button>
+          <button class="seg-btn" data-gmode="single" type="button">原文关系提取</button>
         </div>
       </div>
 
@@ -536,12 +536,12 @@
           <div class="card lab-input-card">
             <div class="panel-head">
               <div>
-                <h3>专家模型单句关系测试</h3>
-                <span class="panel-sub">测试底层微调 Qwen2.5-7B 专家工具：粘贴句子后点选两个词判断 7 类学术关系</span>
+                <h3>科研关系提取</h3>
+                <span class="panel-sub">点选两个实体判断关系，或粘贴英文原句、摘要段落提取其中的关系。</span>
               </div>
               <div class="mini-seg">
                 <button class="mini-seg-btn active" id="mode-visual-btn" type="button">点选/划词</button>
-                <button class="mini-seg-btn" id="mode-raw-btn" type="button">[[ ]] 符号</button>
+                <button class="mini-seg-btn" id="mode-raw-btn" type="button">粘贴原文</button>
               </div>
             </div>
             <div class="example-pills" id="extract-examples"></div>
@@ -566,7 +566,8 @@
               </div>
             </div>
             <div id="extract-raw-pane" class="hidden">
-              <textarea id="raw-sent-input" rows="5">In this paper, we propose [[ MWC-Net ]] to improve &lt;&lt; hyperspectral image compression &gt;&gt; performance.</textarea>
+              <label for="raw-sent-input">英文原文（可选用 [[ ]] 和 &lt;&lt; &gt;&gt; 指定实体对）</label>
+              <textarea id="raw-sent-input" rows="5">In this paper, we propose MWC-Net to improve hyperspectral image compression performance.</textarea>
             </div>
             <div class="lab-actions">
               <button class="btn btn-primary" id="btn-run-extract" type="button">开始提取并复查</button>
@@ -599,12 +600,12 @@
     <section class="view" id="view-tech" aria-label="技术与实测">
       <div class="view-header">
         <div>
-          <h2 class="view-title">技术原理、微调消融与 vLLM FP8 压测</h2>
+          <h2 class="view-title">技术原理、多任务 GRPO 后训练、混合检索消融与云边部署实测</h2>
         </div>
         <div class="protocol-pills">
-          <span class="proto-pill">Qwen2.5-7B-Instruct</span>
-          <span class="proto-pill">SciERC n=974</span>
-          <span class="proto-pill">RTX 4090 (24 GB)</span>
+          <span class="proto-pill">Qwen2.5-7B (SFT / DPO / GRPO)</span>
+          <span class="proto-pill">留出集 n=2,436 + AgentBench 32题</span>
+          <span class="proto-pill">RTX 4090 &amp; Jetson Orin NX 16GB</span>
         </div>
       </div>
 
@@ -784,8 +785,58 @@
         </div>
       </div>
 
+      <div class="card table-card">
+        <div class="panel-head"><div><h3>表 3 · v4.0 四合一防遗忘后训练四组对照（Base vs SFT vs 分块 DPO vs 在线 GRPO，留出集 n = 2,436）</h3><span class="panel-sub">SFT 2,480 训练 / 740 验证 · DPO 峰值显存 18.46 GiB · Unsloth 在线采样 GRPO (G=4, 1,224 步)</span></div></div>
+        <div class="table-scroll">
+          <table class="acad-table">
+            <thead>
+              <tr>
+                <th>评测维度（统一贪心解码 · SHA-256 逐题核验）</th><th class="num">题数</th>
+                <th class="num">Base 基座</th><th class="num">四合一 SFT</th>
+                <th class="num">分块 DPO</th><th class="num">在线 GRPO</th>
+                <th>实验归因与结论</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-stage4-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="panel-head"><div><h3>表 4 · 四阶跨语言混合检索消融实验（64 双语科研查询 × 288 学术章节片段）</h3><span class="panel-sub">Okapi BM25 + 稠密语义向量 + 语种感知通道归一化 RRF + Stage-3 交叉精排</span></div></div>
+        <div class="table-scroll">
+          <table class="acad-table">
+            <thead>
+              <tr>
+                <th>检索阶段</th><th class="num">Recall@1</th><th class="num">Recall@3</th>
+                <th class="num">Recall@5</th><th class="num">MRR@5</th>
+                <th class="num">章节消歧 R@1</th><th class="num">单次延迟</th><th>阶段增益说明</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-rag-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="panel-head"><div><h3>表 5 · SciGraph-AgentBench 端到端多轮科研智能体评测（32 任务 / 40 轮对话）</h3><span class="panel-sub">覆盖单工具、跨工具多跳推理、多轮指代消解与 8 道张冠李戴/超纲拒答陷阱</span></div></div>
+        <div class="table-scroll">
+          <table class="acad-table">
+            <thead>
+              <tr>
+                <th>评测模型</th><th>工具调用协议</th>
+                <th class="num">总通过率</th><th class="num">工具 F1</th>
+                <th class="num">多跳协同</th><th class="num">指代消解</th>
+                <th class="num">陷阱拒答</th><th class="num">数值溯源</th><th>表现分析</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-agentbench-body"></tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="section-block">
-        <h3 class="sub-section-title">为什么这样做有效？5 条开发踩坑心得</h3>
+        <h3 class="sub-section-title">为什么这样做有效？8 条算法与工程实战心得</h3>
         <div class="lessons-grid" id="lessons-grid"></div>
       </div>
 
@@ -1096,11 +1147,20 @@
           <div class="mono-label" style="margin-bottom:7px;">常用在线接口</div>
           <div class="preset-btn-row" style="margin-bottom:0;">
             <button class="preset-opt" data-preset="qwen" type="button">通义千问（推荐）</button>
+            <button class="preset-opt" data-preset="ark_deepseek" type="button">火山方舟 DeepSeek</button>
             <button class="preset-opt" data-preset="modelscope" type="button">魔搭 API</button>
-            <button class="preset-opt" data-preset="deepseek" type="button">DeepSeek</button>
+            <button class="preset-opt" data-preset="deepseek" type="button">DeepSeek 官方</button>
           </div>
         </div>
-        <p class="cfg-mode-note hidden" id="cfg-local-note">连接本机或局域网 OpenAI 兼容服务（如 vLLM FP8 / llama.cpp / Ollama）。</p>
+        <div class="cfg-online-presets hidden" id="cfg-local-presets">
+          <div class="mono-label" style="margin-bottom:7px;">一键挂载自训 SciGraph-Qwen2.5-7B-GRPO 本地模型</div>
+          <div class="preset-btn-row" style="margin-bottom:6px;">
+            <button class="preset-opt" data-local-preset="vllm" type="button">自训 7B · 本机 / Jetson GGUF（推荐）</button>
+            <button class="preset-opt" data-local-preset="ollama_7b" type="button">自训 7B · Ollama 本地</button>
+            <button class="preset-opt" data-local-preset="vllm_autodl" type="button">自训 7B · AutoDL vLLM</button>
+          </div>
+        </div>
+        <p class="cfg-mode-note hidden" id="cfg-local-note">支持本机双击 start_local_7b.bat 或局域网连接 16GB Jetson Orin NX（把 127.0.0.1 换成 Jetson 局域网 IP 即可全功能离线运行）。</p>
         <div class="form-grid hidden" id="cfg-conn-fields">
           <label class="form-field full"><span>模型名称</span><input id="cfg-model" type="text" placeholder="如 qwen-plus / deepseek-chat / Qwen/Qwen2.5-72B-Instruct" /></label>
           <label class="form-field full"><span>接口地址 (API URL)</span><input id="cfg-url" type="text" /></label>
@@ -1153,6 +1213,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=4.7"></script>
+  <script src="/static/app.js?v=4.8.0"></script>
 </body>
 </html>

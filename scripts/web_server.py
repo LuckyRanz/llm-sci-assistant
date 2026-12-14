@@ -25,7 +25,7 @@ STATIC_DIR = BASE_DIR / "static"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from benchmarks import get_benchmarks_payload  # noqa: E402
+from benchmarks_v4 import get_benchmarks_payload  # noqa: E402
 from paper_engine import (  # noqa: E402
     LIBRARY,
     analyze_paper,
@@ -67,23 +67,58 @@ def handle_status(force_probe: bool = False) -> Dict[str, Any]:
     }
 
 
+def _auto_resolve_local_model_id(api_url: Optional[str], model_name: Optional[str]) -> Optional[str]:
+    """Auto-discover served model ID on local llama-server / Ollama / vLLM (/v1/models) when needed."""
+    u = str(api_url or "").strip()
+    m = str(model_name or "").strip()
+    if not u or "/chat/completions" not in u:
+        return model_name
+    models_url = u.split("/chat/completions")[0].rstrip("/") + "/models"
+    try:
+        import requests as _req
+
+        r = _req.get(models_url, timeout=2.5)
+        if r.ok:
+            ids = [str(item.get("id") or "").strip() for item in (r.json().get("data") or []) if item.get("id")]
+            if ids and (not m or m not in ids):
+                # Prefer our trained SciGraph model if multiple models are hosted (e.g., Ollama)
+                preferred = next((x for x in ids if "scigraph" in x.lower() or "qwen2.5-7b" in x.lower()), ids[0])
+                return preferred
+    except Exception:
+        pass
+    return model_name
+
+
 def handle_config_update(body: Dict[str, Any]) -> Dict[str, Any]:
+    mode = body.get("mode")
+    api_url = body.get("api_url")
+    model_name = body.get("model_name")
+    if mode == "vllm":
+        model_name = _auto_resolve_local_model_id(api_url, model_name)
     ok, msg = ENGINE_CONFIG.update(
-        mode=body.get("mode"),
-        api_url=body.get("api_url"),
+        mode=mode,
+        api_url=api_url,
         api_key=body.get("api_key"),
-        model_name=body.get("model_name"),
+        model_name=model_name,
     )
     return {"ok": ok, "message": msg, "engine": ENGINE_CONFIG.status_dict(force_probe=True)}
 
 
 def handle_test_connection(body: Dict[str, Any]) -> Dict[str, Any]:
-    return test_engine_connection(
-        mode=str(body.get("mode", ENGINE_CONFIG.mode)),
-        api_url=str(body.get("api_url", ENGINE_CONFIG.api_url)),
+    mode = str(body.get("mode", ENGINE_CONFIG.mode))
+    api_url = str(body.get("api_url", ENGINE_CONFIG.api_url))
+    model_name = str(body.get("model_name", ENGINE_CONFIG.model_name))
+    if mode == "vllm":
+        model_name = str(_auto_resolve_local_model_id(api_url, model_name) or model_name)
+    res = test_engine_connection(
+        mode=mode,
+        api_url=api_url,
         api_key=str(body.get("api_key", "")),
-        model_name=str(body.get("model_name", ENGINE_CONFIG.model_name)),
+        model_name=model_name,
     )
+    if mode == "vllm" and model_name:
+        res["resolved_model"] = model_name
+    return res
 
 
 def handle_agent(body: Dict[str, Any]) -> Dict[str, Any]:

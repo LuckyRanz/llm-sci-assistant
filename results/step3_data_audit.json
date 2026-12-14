@@ -1,0 +1,54 @@
+{
+  "splits": {
+    "train": {
+      "rows": 2480,
+      "valid_function_calls": 692,
+      "tools_covered": 7,
+      "agentbench_exact_prompt_matches": 0,
+      "raft_cited": 275,
+      "raft_no_evidence": 42,
+      "raft_false_attribution": 55
+    },
+    "val": {
+      "rows": 740,
+      "valid_function_calls": 138,
+      "tools_covered": 7,
+      "agentbench_exact_prompt_matches": 0,
+      "raft_cited": 140,
+      "raft_no_evidence": 24,
+      "raft_false_attribution": 23
+    },
+    "test": {
+      "rows": 1458,
+      "valid_function_calls": 237,
+      "tools_covered": 7,
+      "agentbench_exact_prompt_matches": 0,
+      "raft_cited": 297,
+      "raft_no_evidence": 50,
+      "raft_false_attribution": 50
+    }
+  },
+  "source": "https://nlp.cs.washington.edu/sciIE/data/sciERC_processed.tar.gz",
+  "overlap": {
+    "train-val": {
+      "source_id": 0,
+      "normalized_sentence": 0,
+      "sft_prompt": 0
+    },
+    "train-test": {
+      "source_id": 0,
+      "normalized_sentence": 0,
+      "sft_prompt": 0
+    },
+    "val-test": {
+      "source_id": 0,
+      "normalized_sentence": 0,
+      "sft_prompt": 0
+    }
+  },
+  "grpo_train_only": 1224,
+  "positive_test_sentences": 397,
+  "positive_test_triples": 974,
+  "teacher_attempted": 5,
+  "teacher_accepted": 4
+}

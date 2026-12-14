@@ -35,6 +35,7 @@ import requests
 
 try:
     from .benchmarks import RELATION_MAP
+    from .hybrid_retriever import HYBRID_RETRIEVER
     from .paper_engine import (
         LIBRARY,
         _expand_query_terms,
@@ -50,6 +51,7 @@ try:
     from .sci_agent import ENGINE_CONFIG, SimpleBM25, extract_single_sentence
 except ImportError:  # pragma: no cover
     from benchmarks import RELATION_MAP
+    from hybrid_retriever import HYBRID_RETRIEVER
     from paper_engine import (
         LIBRARY,
         _expand_query_terms,
@@ -89,6 +91,17 @@ class BaseTool(ABC):
             "requires_network": self.requires_network,
             "default_enabled": self.default_enabled,
             "parameters": self.parameters,
+        }
+
+    def openai_tool_spec(self) -> Dict[str, Any]:
+        """Standard OpenAI / Qwen2.5 / DeepSeek / vLLM / llama.cpp Function Calling schema."""
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self.parameters,
+            },
         }
 
     @abstractmethod
@@ -222,42 +235,29 @@ class SearchPaperSectionsTool(BaseTool):
         if not chunks:
             return {"ok": True, "summary": "未检索到可匹配的论文章节", "observation": "暂无论文片段。", "evidences": []}
 
-        expanded_q, zh_hits = _expand_query_terms(query)
-        tokenized_docs = [_tokenize_bilingual(f"{c['title']} {c['title_en']} {c['section']} {c['text']}") for c in chunks]
-        q_toks = _tokenize_bilingual(expanded_q)
-        bm25 = SimpleBM25(tokenized_docs)
-        scores = bm25.get_scores(q_toks) if q_toks else [1.0] * len(chunks)
-        ranked = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)
-
-        chosen: List[Dict[str, Any]] = []
-        seen_cites = set()
-        # Pass 1: diversify across referenced papers
-        for i in ranked:
-            c = chunks[i]
-            if c["cite"] not in seen_cites:
-                chosen.append({**c, "score": round(float(scores[i]), 2)})
-                seen_cites.add(c["cite"])
-            if len(chosen) >= min(top_k, len(target)):
-                break
-        # Pass 2: fill remaining slots by pure relevance
-        chosen_keys = {(c["cite"], c["section"], c["text"][:40]) for c in chosen}
-        for i in ranked:
-            if len(chosen) >= top_k:
-                break
-            c = chunks[i]
-            k = (c["cite"], c["section"], c["text"][:40])
-            if k not in chosen_keys:
-                chosen.append({**c, "score": round(float(scores[i]), 2)})
-                chosen_keys.add(k)
-
-        obs_lines = [f"[{c['cite']}]《{c['title']}》· {c['section']}：{c['text']}" for c in chosen]
-        extra = f"（扩展检索词 {', '.join(zh_hits[:2])}）" if zh_hits else ""
+        # Prepare title_zh field expected by HYBRID_RETRIEVER while preserving title_en
+        for c in chunks:
+            c.setdefault("title_zh", c["title"])
+        hybrid_res = HYBRID_RETRIEVER.search(
+            query=query,
+            chunks=chunks,
+            top_k=top_k,
+            mode="hybrid_rerank",
+            diversify_by_cite=True,
+        )
+        chosen: List[Dict[str, Any]] = hybrid_res["results"]
+        seen_cites = {c["cite"] for c in chosen}
+        obs_lines = [
+            f"[{c['cite']}]《{c['title']}》· {c['section']}（BM25#{c.get('bm25_rank','-')}/Dense#{c.get('dense_rank','-')}→Rerank#{c.get('rank','-')}）：{c['text']}"
+            for c in chosen
+        ]
         return {
             "ok": True,
-            "summary": f"定位到 {len(chosen)} 条最相关章节证据，覆盖 {sorted(seen_cites)} 号论文{extra}",
+            "summary": f"四阶混合检索+重排定位到 {len(chosen)} 条章节证据，覆盖 {sorted(seen_cites)} 号论文（{hybrid_res['ms']} ms）",
             "observation": "\n".join(obs_lines),
             "evidences": chosen,
             "paper_indices": sorted(seen_cites),
+            "retrieval_backends": hybrid_res.get("backends", {}),
         }
 
 
@@ -377,12 +377,12 @@ class SearchArxivPapersTool(BaseTool):
 class ExtractSciRelationTool(BaseTool):
     name_zh = "专家关系抽取"
     category = "expert_model"
-    description = "Call the domain-specialized SciERC 7-relation extractor (Qwen2.5-7B LoRA + vLLM FP8 when connected) with 3-gate hallucination verification on a marked sentence using [[head]] and <<tail>>."
-    plain_desc = "调用微调专家模型判断英文科研句中两个概念的 7 类关系并过 3 道防编造检查"
+    description = "Call the domain-specialized SciERC 7-relation extractor on EITHER a raw unmarked scientific sentence/paragraph (end-to-end multi-triple graph extraction) OR a marked sentence with [[head]] and <<tail>>, verified by 3-gate anti-hallucination guardrails."
+    plain_desc = "对任意无标记英文科研句/摘要段端到端抽取全部 7 类学术关系三元组，并过 3 道原文防编造检查"
     parameters = {
         "type": "object",
         "properties": {
-            "sentence": {"type": "string", "description": "Scientific sentence containing [[head]] and <<tail>> or plain text."},
+            "sentence": {"type": "string", "description": "Raw unmarked scientific sentence/paragraph OR marked sentence with [[head]] and <<tail>>."},
             "head": {"type": "string", "description": "Optional verbatim head entity span."},
             "tail": {"type": "string", "description": "Optional verbatim tail entity span."},
         },
@@ -395,12 +395,32 @@ class ExtractSciRelationTool(BaseTool):
         tail = params.get("tail") or None
         res = extract_single_sentence(sent, head=head, tail=tail, simulate_hallucination=False)
         if not res.get("ok"):
-            return {"ok": False, "summary": "未能识别标注实体", "observation": res.get("error", "请用 [[词A]] 和 <<词B>> 标出概念。")}
+            return {"ok": False, "summary": "未能抽出有效科研三元组", "observation": res.get("error", "请输入完整的英文科研句子或段落。")}
+        all_triples = res.get("triples")
+        if all_triples == [] and res.get("mode") == "e2e_unmarked_multi_triple":
+            return {"ok": True, "summary": "片段中未抽取到目标关系", "observation": '{"triples": [], "verified": true}'}
+        passed = bool((res.get("audit") or {}).get("passed"))
+        verdict = "3 道防编造校验全部通过" if passed else "部分异常已拦截过滤"
+        if isinstance(all_triples, list) and len(all_triples) > 1:
+            enriched = [
+                {
+                    "head": t["head"],
+                    "relation": t["relation"],
+                    "relation_zh": RELATION_MAP.get(t["relation"], {}).get("zh", t["relation"]),
+                    "tail": t["tail"],
+                }
+                for t in all_triples
+            ]
+            preview = "；".join(f"{x['head']} —[{x['relation_zh']}]→ {x['tail']}" for x in enriched[:4])
+            return {
+                "ok": True,
+                "summary": f"端到端无标注抽取共 {len(enriched)} 条关系：{preview}（{verdict}）",
+                "observation": json.dumps({"triples": enriched, "verified": passed, "engine": res.get("engine_used")}, ensure_ascii=False),
+                "extracted_triple": {**enriched[0], "all_triples": enriched, "verified": passed, "engine_used": res.get("engine_used", "")},
+            }
         triple = res.get("result") or {}
         rel = triple.get("relation", "")
         rel_zh = RELATION_MAP.get(rel, {}).get("zh", rel)
-        passed = bool((res.get("audit") or {}).get("passed"))
-        verdict = "3 道防编造校验全部通过" if passed else "未通过防编造校验（已拦截）"
         return {
             "ok": True,
             "summary": f"抽取结果：{triple.get('head','')} —[{rel_zh} / {rel}]→ {triple.get('tail','')}（{verdict}）",
@@ -760,6 +780,73 @@ def _plan_offline_steps(
     return plan[:3]
 
 
+def _detect_premise_mismatch(message: str, papers: List[Dict[str, Any]]) -> Optional[str]:
+    """Detect out-of-library topics or cross-paper false-premise traps for grounded abstention."""
+    if not papers:
+        return None
+    low = message.lower()
+    corpus_blob = " ".join(
+        f"{p.get('title','')} {p.get('title_zh','')} {p.get('abstract','')} {p.get('datasets','')} "
+        f"{p.get('metrics','')} {p.get('method','')} {' '.join(p.get('modules') or [])}"
+        for p in papers
+    ).lower()
+
+    # 1) Completely out-of-library scientific domains/benchmarks
+    ood_probes = [
+        ("alphafold", "蛋白质结构预测 / AlphaFold"),
+        ("蛋白质折叠", "蛋白质折叠"),
+        ("基因测序", "基因测序"),
+        ("crispr", "CRISPR 基因编辑"),
+        ("超导量子比特", "超导量子计算"),
+        ("区块链共识", "区块链共识"),
+        ("自动驾驶激光雷达", "自动驾驶激光雷达点云"),
+        ("imagenet-22k", "ImageNet-22K"),
+        ("coco目标检测", "COCO 目标检测"),
+    ]
+    for kw, label in ood_probes:
+        if kw in low and kw not in corpus_blob:
+            return (
+                f"⚠️ **无证据拒答提示（防编造护栏）**：当前入库的 {len(papers)} 篇文献均未涉及 **「{label}」** "
+                "相关实验或指标，因此无法给出该项数值（严禁编造原文不存在的数据）。"
+            )
+
+    # 2) Cross-paper false-premise attribution (e.g., asking for Paper A's score on Paper B's exclusive domain dataset)
+    exclusive_markers = [
+        ("aviris", "AVIRIS 高光谱遥感数据集"),
+        ("psnr", "PSNR 峰值信噪比"),
+        ("新疆", "新疆风电场实测风速数据"),
+        ("tvf-emd", "TVF-EMD 时变滤波模态分解"),
+        ("haar", "Haar 小波子带重建"),
+        ("sstv", "SSTV 空谱总变分"),
+        ("pagedattention", "PagedAttention 分页注意力"),
+        ("nf4", "4-bit NormalFloat (NF4)"),
+        ("litqa2", "LitQA2 文献问答基准"),
+        ("ccsds", "CCSDS 星载压缩标准"),
+    ]
+    explicit_refs, _ = _extract_referenced_indices(message, papers, [])
+    # Only flag false premise when user asks about a SINGLE specific paper that lacks a domain marker present elsewhere
+    if len(explicit_refs) == 1 and not any(k in low for k in ("对比", "比较", "区别", "差异", "结合", "vs", "compare")):
+        p_idx = explicit_refs[0]
+        p = papers[p_idx - 1]
+        p_blob = (
+            f"{p.get('title','')} {p.get('title_zh','')} {p.get('abstract','')} {p.get('datasets','')} "
+            f"{p.get('metrics','')} {p.get('method','')} {' '.join(p.get('modules') or [])} {' '.join(p.get('limitations') or [])}"
+        ).lower()
+        for kw, kw_label in exclusive_markers:
+            if kw in low and kw not in p_blob:
+                actual_owners = [
+                    f"[{j}]《{op.get('title_zh') or op.get('title','')}》"
+                    for j, op in enumerate(papers, start=1)
+                    if kw in f"{op.get('title','')} {op.get('abstract','')} {op.get('datasets','')} {op.get('metrics','')} {op.get('method','')}".lower()
+                ]
+                owner_note = f"（该内容实际出自 {', '.join(actual_owners)}）" if actual_owners else "（当前论文库中无此关联实验）"
+                return (
+                    f"⚠️ **前提纠偏与防幻觉拦截**：文献 **[{p_idx}]《{p.get('title_zh') or p.get('title','')}》** "
+                    f"并未研究或评测 **「{kw_label}」**{owner_note}，不能张冠李戴编造其在该任务上的指标。"
+                )
+    return None
+
+
 def _compose_offline_answer(
     message: str,
     step_records: List[Dict[str, Any]],
@@ -767,6 +854,9 @@ def _compose_offline_answer(
     disabled_hints: List[str],
 ) -> str:
     parts: List[str] = []
+    mismatch_banner = _detect_premise_mismatch(message, papers)
+    if mismatch_banner:
+        parts.append(mismatch_banner)
     for st in step_records:
         tname = st["tool"]
         res = st["_raw"]
@@ -837,7 +927,46 @@ def _compose_offline_answer(
     return "\n\n".join(parts)
 
 
-def _call_llm_messages(messages: List[Dict[str, str]], max_tokens: int = 1100, temperature: float = 0.2) -> Tuple[str, str]:
+def _extract_think_and_clean(text: str) -> Tuple[str, str]:
+    """Separate optional `<think>...</think>` reasoning block from visible content."""
+    s = (text or "").strip()
+    thinks = re.findall(r"<think>([\s\S]*?)</think>", s, flags=re.I)
+    cleaned = re.sub(r"<think>[\s\S]*?</think>", "", s, flags=re.I).strip()
+    return "\n".join(t.strip() for t in thinks if t.strip()), cleaned
+
+
+def _parse_chatml_tool_calls(content: str) -> List[Dict[str, Any]]:
+    """Parse Qwen2.5 / Hermes native `<tool_call>{...}</tool_call>` blocks when emitted in text."""
+    calls: List[Dict[str, Any]] = []
+    for idx, m in enumerate(re.finditer(r"<tool_call>\s*([\s\S]*?)\s*</tool_call>", content or "", flags=re.I)):
+        obj = _parse_json_loose(m.group(1))
+        if isinstance(obj, dict) and obj.get("name"):
+            args = obj.get("arguments")
+            if isinstance(args, str):
+                args = _parse_json_loose(args) or {}
+            calls.append(
+                {
+                    "id": f"call_chatml_{idx}_{uuid.uuid4().hex[:6]}",
+                    "name": str(obj["name"]).strip(),
+                    "arguments": args if isinstance(args, dict) else {},
+                }
+            )
+    return calls
+
+
+def _coalesce_consecutive_tool_messages(messages):
+    out = []
+    for m in messages:
+        role = m.get("role")
+        if role in ("tool", "user") and out and out[-1].get("role") == "tool":
+            prev = dict(out[-1])
+            prev["content"] = f"{prev.get('content', '')}\n\n{m.get('content', '')}".strip()
+            out[-1] = prev
+        else:
+            out.append(dict(m))
+    return out
+
+def _call_llm_messages(messages: List[Dict[str, Any]], max_tokens: int = 1100, temperature: float = 0.2) -> Tuple[str, str]:
     headers = {"Content-Type": "application/json"}
     if ENGINE_CONFIG.api_key and ENGINE_CONFIG.api_key != "EMPTY":
         headers["Authorization"] = f"Bearer {ENGINE_CONFIG.api_key}"
@@ -853,14 +982,283 @@ def _call_llm_messages(messages: List[Dict[str, str]], max_tokens: int = 1100, t
         json=payload,
         timeout=max(ENGINE_CONFIG.timeout_s, 60.0),
     )
+    if resp.status_code in (400, 422):
+        c = _coalesce_consecutive_tool_messages(messages)
+        if c != messages:
+            payload['messages'] = c
+            resp = requests.post(ENGINE_CONFIG.api_url, headers=headers, json=payload, timeout=max(ENGINE_CONFIG.timeout_s, 60.0))
     resp.raise_for_status()
-    text = resp.json()["choices"][0]["message"]["content"].strip()
+    msg = resp.json()["choices"][0]["message"]
+    text = (msg.get("content") or "").strip()
     active = ENGINE_CONFIG.resolve_active_mode()
-    tag = "vLLM FP8 (本地)" if active == "vllm" else ENGINE_CONFIG.model_name
+    tag = "vLLM/Jetson (本地)" if active == "vllm" else ENGINE_CONFIG.model_name
     return text, tag
 
 
-def _verify_citations(text: str, paper_count: int) -> Dict[str, Any]:
+def _call_llm_with_tools(
+    messages: List[Dict[str, Any]],
+    openai_tools: List[Dict[str, Any]],
+    max_tokens: int = 1150,
+    temperature: float = 0.15,
+) -> Dict[str, Any]:
+    """Call OpenAI-compatible Chat Completions with native `tools` Function Calling.
+
+    Supports:
+    1. Standard `message.tool_calls` (DeepSeek-V3, Qwen2.5 on vLLM, Jetson `llama-server --jinja`)
+    2. Qwen2.5 native `<tool_call>{...}</tool_call>` blocks in `content`
+    3. Legacy JSON ReAct `{"thought": ..., "action": ..., "action_input": ...}` fallback
+    """
+    headers = {"Content-Type": "application/json"}
+    if ENGINE_CONFIG.api_key and ENGINE_CONFIG.api_key != "EMPTY":
+        headers["Authorization"] = f"Bearer {ENGINE_CONFIG.api_key}"
+
+    active = ENGINE_CONFIG.resolve_active_mode()
+    base_tag = "vLLM/Jetson (本地)" if active == "vllm" else ENGINE_CONFIG.model_name
+
+    payload: Dict[str, Any] = {
+        "model": ENGINE_CONFIG.model_name,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+    }
+    if openai_tools:
+        payload["tools"] = openai_tools
+        payload["tool_choice"] = "auto"
+
+    used_native_param = bool(openai_tools)
+    resp = requests.post(
+        ENGINE_CONFIG.api_url,
+        headers=headers,
+        json=payload,
+        timeout=max(ENGINE_CONFIG.timeout_s, 75.0),
+    )
+    if resp.status_code in (400, 422):
+        c = _coalesce_consecutive_tool_messages(messages)
+        if c != messages:
+            payload['messages'] = c
+            resp = requests.post(ENGINE_CONFIG.api_url, headers=headers, json=payload, timeout=max(ENGINE_CONFIG.timeout_s, 75.0))
+    if resp.status_code in (400, 422) and used_native_param:
+        # Automatic downgrade for minimal endpoints that don't implement `tools` field
+        payload.pop("tools", None)
+        payload.pop("tool_choice", None)
+        used_native_param = False
+        resp = requests.post(
+            ENGINE_CONFIG.api_url,
+            headers=headers,
+            json=payload,
+            timeout=max(ENGINE_CONFIG.timeout_s, 75.0),
+        )
+    resp.raise_for_status()
+    msg = (resp.json().get("choices") or [{}])[0].get("message") or {}
+
+    raw_content = str(msg.get("content") or "").strip()
+    reasoning_ext = str(msg.get("reasoning_content") or msg.get("reasoning") or "").strip()
+    inline_think, clean_content = _extract_think_and_clean(raw_content)
+    thought = "\n".join(x for x in (reasoning_ext, inline_think) if x).strip()
+
+    # 1) Native OpenAI `tool_calls`
+    raw_tcs = msg.get("tool_calls") or []
+    parsed_calls: List[Dict[str, Any]] = []
+    for idx, tc in enumerate(raw_tcs):
+        fn = tc.get("function") or {}
+        name = str(fn.get("name") or "").strip()
+        raw_args = fn.get("arguments")
+        if isinstance(raw_args, dict):
+            args = raw_args
+        elif isinstance(raw_args, str):
+            args = _parse_json_loose(raw_args) or {}
+        else:
+            args = {}
+        if name:
+            parsed_calls.append(
+                {
+                    "id": str(tc.get("id") or f"call_{idx}_{uuid.uuid4().hex[:6]}"),
+                    "name": name,
+                    "arguments": args,
+                }
+            )
+    if parsed_calls:
+        if not thought and clean_content and not clean_content.startswith("{"):
+            thought = clean_content[:240]
+        return {
+            "protocol": "native_function_calling",
+            "tag": base_tag,
+            "thought": thought,
+            "tool_calls": parsed_calls,
+            "content": "",
+            "assistant_message": {
+                "role": "assistant",
+                "content": msg.get("content") or "",
+                "tool_calls": raw_tcs,
+            },
+        }
+
+    # 2) Qwen2.5 ChatML `<tool_call>` tags inside content
+    chatml_calls = _parse_chatml_tool_calls(clean_content)
+    if chatml_calls:
+        prefix_thought = re.sub(r"<tool_call>[\s\S]*?</tool_call>", "", clean_content, flags=re.I).strip()
+        return {
+            "protocol": "chatml_tool_call",
+            "tag": base_tag,
+            "thought": thought or prefix_thought[:240],
+            "tool_calls": chatml_calls,
+            "content": "",
+            "assistant_message": {"role": "assistant", "content": raw_content},
+        }
+
+    # 3) ReAct JSON fallback (`{"action": ..., "action_input": ...}`)
+    obj = _parse_json_loose(clean_content)
+    if isinstance(obj, dict) and (obj.get("action") or obj.get("final_answer") or obj.get("ready_to_answer")):
+        j_thought = str(obj.get("thought") or thought or "").strip()
+        if obj.get("action"):
+            act_in = obj.get("action_input") if isinstance(obj.get("action_input"), dict) else {}
+            return {
+                "protocol": "json_react_fallback",
+                "tag": base_tag,
+                "thought": j_thought,
+                "tool_calls": [
+                    {
+                        "id": f"call_react_{uuid.uuid4().hex[:6]}",
+                        "name": str(obj["action"]).strip(),
+                        "arguments": act_in,
+                    }
+                ],
+                "content": "",
+                "assistant_message": {"role": "assistant", "content": raw_content},
+            }
+        if obj.get("final_answer"):
+            return {
+                "protocol": "json_react_fallback",
+                "tag": base_tag,
+                "thought": j_thought,
+                "tool_calls": [],
+                "content": str(obj["final_answer"]).strip(),
+                "assistant_message": {"role": "assistant", "content": raw_content},
+            }
+
+    return {
+        "protocol": "native_function_calling" if used_native_param else "direct_chat",
+        "tag": base_tag,
+        "thought": thought,
+        "tool_calls": [],
+        "content": clean_content,
+        "assistant_message": {"role": "assistant", "content": clean_content},
+    }
+
+
+def verify_citation_faithfulness(
+    text: str,
+    papers: List[Dict[str, Any]],
+    evidences: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Sentence-level Citation Faithfulness & Anti-Misattribution Verifier.
+
+    Checks:
+    1. Index Validity: all `[k]` fall within `1..len(papers)`.
+    2. Claim-Evidence Support: each sentence citing `[k]` shares domain tokens/concepts
+       with paper `k`'s metadata or retrieved evidence chunks.
+    3. Numeric Grounding: concrete metrics/decimals (e.g. `40.79`, `55.15`, `0.5109`)
+       mentioned in a `[k]`-cited sentence actually appear in the cited paper(s) `[k]`.
+    """
+    paper_count = len(papers)
+    nums = sorted({int(m.group(1)) for m in re.finditer(r"\[(\d{1,2})\]", text or "")})
+    valid = [n for n in nums if 1 <= n <= paper_count]
+    invalid = [n for n in nums if n < 1 or n > paper_count]
+
+    # Build per-paper grounding text bank (1-based index)
+    paper_bank: Dict[int, str] = {}
+    for idx, p in enumerate(papers, start=1):
+        parts = [
+            str(p.get("title", "")),
+            str(p.get("title_zh", "")),
+            str(p.get("year", "")),
+            str(p.get("abstract", "")),
+            str(p.get("zh_summary", "")),
+            str(p.get("problem", "")),
+            str(p.get("method", "")),
+            str(p.get("datasets", "")),
+            str(p.get("metrics", "")),
+            " ".join(p.get("modules") or []),
+            " ".join(p.get("strengths") or []),
+            " ".join(p.get("limitations") or []),
+            str(p.get("full_text", ""))[:8000],
+        ]
+        paper_bank[idx] = " ".join(parts).lower()
+    for ev in evidences or []:
+        c_idx = ev.get("cite")
+        if isinstance(c_idx, int) and c_idx in paper_bank:
+            paper_bank[c_idx] += " " + str(ev.get("text", "")).lower()
+
+    # Split answer into sentences/bullet lines (never split on decimal points like 40.79!)
+    raw_clauses = [
+        ln.strip()
+        for ln in re.split(r"(?<=[。！？!?\n])\s*|(?<!\d)\.(?!\d)\s+|\n+", text or "")
+        if len(ln.strip()) >= 8
+    ]
+    claim_count = 0
+    supported_claims = 0
+    numeric_total = 0
+    numeric_grounded = 0
+    misattributed_numbers: List[str] = []
+
+    for clause in raw_clauses:
+        cited_in_clause = [int(m.group(1)) for m in re.finditer(r"\[(\d{1,2})\]", clause)]
+        valid_in_clause = [c for c in cited_in_clause if 1 <= c <= paper_count]
+        if not valid_in_clause:
+            continue
+        claim_count += 1
+        combined_ref_text = " ".join(paper_bank.get(c, "") for c in set(valid_in_clause))
+
+        # Remove citation brackets & markdown formatting before token overlap check
+        clean_clause = re.sub(r"\[\d{1,2}\]", " ", clause)
+        clause_toks = [
+            t for t in _tokenize_bilingual(clean_clause)
+            if len(t) >= 2 and t not in {"文献", "论文", "提出", "方法", "模型", "实验", "结果", "问题", "主要", "通过", "采用"}
+        ]
+        hits = sum(1 for t in set(clause_toks) if t in combined_ref_text)
+        if not clause_toks or hits >= 1:
+            supported_claims += 1
+
+        # Numeric grounding check on distinctive decimals / % / dB / GB / B values
+        for nm in re.finditer(r"(?<![A-Za-z0-9\.\[])(\d+\.\d+|\d+\s*(?:%|dB|db|GB|GiB|tok/s))(?![0-9\]])", clean_clause):
+            val_raw = nm.group(1).strip()
+            num_core = re.findall(r"\d+(?:\.\d+)?", val_raw)[0]
+            # Ignore trivial small integers or common years
+            if "." not in num_core and (int(num_core) <= 10 or 1990 <= int(num_core) <= 2030):
+                continue
+            numeric_total += 1
+            if num_core in combined_ref_text:
+                numeric_grounded += 1
+            else:
+                misattributed_numbers.append(f"{val_raw} (cited {sorted(set(valid_in_clause))})")
+
+    claim_faith = round(supported_claims / claim_count * 100.0, 1) if claim_count > 0 else (100.0 if not nums else 0.0)
+    num_rate = round(numeric_grounded / numeric_total * 100.0, 1) if numeric_total > 0 else 100.0
+    is_ok = (len(invalid) == 0) and (len(misattributed_numbers) == 0)
+
+    return {
+        "cited": nums,
+        "valid": valid,
+        "invalid": invalid,
+        "ok": is_ok,
+        "claim_count": claim_count,
+        "supported_claims": supported_claims,
+        "claim_faithfulness_pct": claim_faith,
+        "numeric_total": numeric_total,
+        "numeric_grounded": numeric_grounded,
+        "numeric_grounding_pct": num_rate,
+        "misattributed_numbers": misattributed_numbers[:5],
+    }
+
+
+def _verify_citations(
+    text: str,
+    paper_count: int,
+    papers: Optional[List[Dict[str, Any]]] = None,
+    evidences: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    if papers is not None:
+        return verify_citation_faithfulness(text, papers, evidences)
     nums = sorted({int(m.group(1)) for m in re.finditer(r"\[(\d{1,2})\]", text or "")})
     valid = [n for n in nums if 1 <= n <= paper_count]
     invalid = [n for n in nums if n < 1 or n > paper_count]
@@ -873,6 +1271,8 @@ def run_research_chat(
     paper_ids: Optional[List[str]] = None,
     enabled_tools: Optional[List[str]] = None,
     max_steps: int = 3,
+    *,
+    require_live: bool = False,
 ) -> Dict[str, Any]:
     """Execute one turn of the multi-turn tool-calling research agent."""
     t_all = time.perf_counter()
@@ -935,57 +1335,79 @@ def run_research_chat(
         return rec
 
     final_answer = ""
+    protocol_used = "offline_planner"
     active_mode = ENGINE_CONFIG.resolve_active_mode()
+    if require_live and (active_mode == "demo" or not enabled):
+        raise RuntimeError("No live research-agent backend or tools available")
 
     if active_mode != "demo" and enabled:
-        tool_specs = [TOOL_REGISTRY[n].schema_dict() for n in TOOL_REGISTRY if n in enabled]
+        openai_tools = [TOOL_REGISTRY[n].openai_tool_spec() for n in TOOL_REGISTRY if n in enabled]
         paper_brief = "\n".join(
             f"[{i}] {p.get('title_zh') or p.get('title')} ({p.get('year','')}, {p.get('venue','')})"
             for i, p in enumerate(papers, start=1)
         )
+        prev_focus = f"\n上轮对话关注的论文编号：{sess['last_paper_indices']}（若用户说“这两篇/刚才那篇/它”，请优先指代这些编号）。" if sess["last_paper_indices"] else ""
         sys_prompt = (
-            "你是 SciGraph 科研助手 Agent（参考 ModelScope-Agent 工具调用范式）。\n"
-            "你必须严格依据工具返回的论文原文与结构化数据回答，用 [1]、[2] 标注引用编号，严禁编造论文或超出范围的编号。\n"
-            f"当前论文库共 {len(papers)} 篇：\n{paper_brief or '(空)'}\n\n"
-            f"可用工具列表 (JSON Schema)：\n{json.dumps(tool_specs, ensure_ascii=False)}\n\n"
-            "每一步请只输出一个 JSON 对象（不要额外解释）：\n"
-            '1) 若需调用工具：{"thought": "简短中文思考", "action": "工具名", "action_input": {参数}}\n'
-            '2) 若信息已足够直接作答：{"thought": "简短中文总结思考", "final_answer": "清晰、通俗、带 [1][2] 引用的 Markdown 中文回答"}'
+            "你是 SciGraph 科研文献分析智能体（支持原生 Function Calling 多步工具规划）。\n"
+            "请严格遵守以下科研诚信与工具调用准则：\n"
+            "1) 必须先调用合适的工具检索章节原文、横向对比、挖掘空白或抽取关系，绝不凭记忆空想作答；\n"
+            "2) 每一条事实、方法或实验数字后必须紧跟方括号引用编号（如 [1]、[2]），严禁超出当前论文库编号范围；\n"
+            "3) 防幻觉与前提纠偏铁律：若用户提问包含张冠李戴的错误前提（如询问 A 论文在 B 论文专属数据集上的指标）或询问当前论文库完全未涉及的领域（如蛋白质折叠 AlphaFold 等），必须先调用检索/总览工具核实，随后明确指出「当前文献未提及该内容 / 该实验实际属于文献 [X] 而非 [Y]」，严禁编造任何数字！\n"
+            f"当前论文库共 {len(papers)} 篇：\n{paper_brief or '(空)'}{prev_focus}"
         )
-        msgs: List[Dict[str, str]] = [{"role": "system", "content": sys_prompt}]
+        msgs: List[Dict[str, Any]] = [{"role": "system", "content": sys_prompt}]
         for hist in sess["messages"][-8:]:
             msgs.append({"role": hist["role"], "content": hist["content"][:900]})
         msgs.append({"role": "user", "content": user_msg})
 
         try:
             for _ in range(max(1, min(max_steps, 4))):
-                raw_out, tag = _call_llm_messages(msgs, max_tokens=1150, temperature=0.2)
-                engine_used = f"{tag} · ReAct Agent"
-                parsed = _parse_json_loose(raw_out)
-                if not parsed:
-                    final_answer = raw_out
+                step_resp = _call_llm_with_tools(msgs, openai_tools=openai_tools, max_tokens=1150, temperature=0.15)
+                tag = step_resp["tag"]
+                protocol_used = step_resp["protocol"]
+                engine_used = f"{tag} · {'Function Calling' if protocol_used == 'native_function_calling' else 'ReAct'} Agent"
+                tcalls = step_resp["tool_calls"]
+
+                if not tcalls:
+                    final_answer = step_resp["content"]
                     break
-                if parsed.get("final_answer"):
-                    final_answer = str(parsed["final_answer"]).strip()
+
+                valid_tcalls = [tc for tc in tcalls if tc["name"] in enabled]
+                if not valid_tcalls:
+                    final_answer = step_resp["content"]
                     break
-                action = str(parsed.get("action") or "").strip()
-                if action in enabled:
-                    action_input = parsed.get("action_input") if isinstance(parsed.get("action_input"), dict) else {}
-                    thought = str(parsed.get("thought") or f"调用 {TOOL_REGISTRY[action].name_zh} 获取依据。")
-                    rec = _exec_tool(thought, action, action_input)
-                    msgs.append({"role": "assistant", "content": raw_out})
-                    msgs.append({
-                        "role": "user",
-                        "content": f"[Tool Observation · {action} ({rec['ms']} ms)]\n{rec['_raw'].get('observation', '')[:2600]}\n\n请基于以上工具结果继续决定下一步，或直接给出 final_answer。",
-                    })
-                else:
-                    final_answer = raw_out
-                    break
+
+                msgs.append(step_resp["assistant_message"])
+                for tc in valid_tcalls[:3]:
+                    tname = tc["name"]
+                    targs = tc["arguments"] if isinstance(tc["arguments"], dict) else {}
+                    thought = step_resp["thought"] or f"调用 {TOOL_REGISTRY[tname].name_zh} 获取文献依据。"
+                    rec = _exec_tool(thought, tname, targs)
+                    obs_text = f"[{tname} ({rec['ms']} ms)]\n{rec['_raw'].get('observation', '')[:2600]}"
+                    if protocol_used == "native_function_calling":
+                        msgs.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tc["id"],
+                                "name": tname,
+                                "content": obs_text,
+                            }
+                        )
+                    else:
+                        msgs.append(
+                            {
+                                "role": "user",
+                                "content": f"[Tool Observation]\n{obs_text}\n\n请基于以上工具结果继续下一步，或直接给出带 [1][2] 引用的最终中文回答。",
+                            }
+                        )
             if not final_answer and steps:
-                msgs.append({"role": "user", "content": "请立即汇总所有工具结果，直接输出带 [1][2] 引用的中文 Markdown 最终回答（不要再调工具）。"})
-                final_answer, tag = _call_llm_messages(msgs, max_tokens=1250, temperature=0.2)
-                engine_used = f"{tag} · ReAct Agent"
+                msgs.append({"role": "user", "content": "请立即汇总以上工具获取的文献证据，直接输出带 [1][2] 引用的中文 Markdown 最终回答（不要再调用工具，若前提不成立请明确纠偏拒答）。"})
+                raw_final, tag = _call_llm_messages(msgs, max_tokens=1250, temperature=0.15)
+                _, final_answer = _extract_think_and_clean(raw_final)
+                engine_used = f"{tag} · Function Calling Agent"
         except Exception:
+            if require_live:
+                raise
             # Clean fallback to deterministic ReAct planner when upstream API times out
             steps.clear()
             evidences.clear()
@@ -994,8 +1416,9 @@ def run_research_chat(
             extracted_triple = None
             touched_indices.clear()
             final_answer = ""
+            protocol_used = "offline_planner"
 
-    if not final_answer:
+    if not final_answer and not require_live:
         disabled_hints = []
         low = user_msg.lower()
         if "arxiv" in low and "search_arxiv_papers" not in enabled:
@@ -1021,15 +1444,16 @@ def run_research_chat(
             seen_ev.add(k)
             dedup_ev.append(ev)
 
-    cite_check = _verify_citations(final_answer, len(papers))
+    cite_check = verify_citation_faithfulness(final_answer, papers, dedup_ev)
     public_steps = [{k: v for k, v in s.items() if k != "_raw"} for s in steps]
     turn_index = SESSION_STORE.append_turn(sid, user_msg, final_answer, touched_indices or cite_check["valid"])
     total_ms = round((time.perf_counter() - t_all) * 1000.0, 1)
 
     return {
-        "ok": True,
+        "ok": bool(final_answer),
         "session_id": sid,
         "turn": turn_index,
+        "protocol": protocol_used,
         "answer_md": final_answer,
         "steps": public_steps,
         "evidences": dedup_ev[:8],
@@ -1186,61 +1610,55 @@ def run_research_chat_stream(
     model_tag = "vLLM FP8 (本地)" if active_mode == "vllm" else ENGINE_CONFIG.model_name
 
     if active_mode != "demo" and enabled:
-        tool_specs = [TOOL_REGISTRY[n].schema_dict() for n in TOOL_REGISTRY if n in enabled]
+        openai_tools = [TOOL_REGISTRY[n].openai_tool_spec() for n in TOOL_REGISTRY if n in enabled]
         paper_brief = "\n".join(
             f"[{i}] {p.get('title_zh') or p.get('title')} ({p.get('year','')}, {p.get('venue','')})"
             for i, p in enumerate(papers, start=1)
         )
+        prev_focus = f"\n上轮对话关注的论文编号：{sess['last_paper_indices']}（若用户说“这两篇/刚才那篇/它”，请优先指代这些编号）。" if sess["last_paper_indices"] else ""
         sys_prompt = (
-            "你是 SciGraph 科研助手 Agent（参考 ModelScope-Agent 工具调用范式）。\n"
-            "你必须严格依据工具返回的论文原文与结构化数据回答，用 [1]、[2] 标注引用编号，严禁编造论文或超出范围的编号。\n"
-            f"当前论文库共 {len(papers)} 篇：\n{paper_brief or '(空)'}\n\n"
-            f"可用工具列表 (JSON Schema)：\n{json.dumps(tool_specs, ensure_ascii=False)}\n\n"
-            "在规划阶段，请只输出一个 JSON 对象（不要额外解释）：\n"
-            '1) 若需调用工具：{"thought": "简短中文思考", "action": "工具名", "action_input": {参数}}\n'
-            '2) 若信息已足够可以开始撰写回答：{"thought": "简短中文总结思考", "ready_to_answer": true}'
+            "你是 SciGraph 科研文献分析智能体（支持原生 Function Calling 多步工具规划）。\n"
+            "1) 请优先调用工具检索原文、对比文献、挖掘研究空白或抽取概念关系；\n"
+            "2) 回答中每条核心结论与指标必须附 [1]、[2] 引用编号，严禁越界或编造；\n"
+            "3) 若用户问题包含张冠李戴的错误前提或询问入库文献未涉及的领域，先调工具核实后明确纠偏/拒答。\n"
+            f"当前论文库共 {len(papers)} 篇：\n{paper_brief or '(空)'}{prev_focus}"
         )
-        msgs: List[Dict[str, str]] = [{"role": "system", "content": sys_prompt}]
+        msgs: List[Dict[str, Any]] = [{"role": "system", "content": sys_prompt}]
         for hist in sess["messages"][-8:]:
             msgs.append({"role": hist["role"], "content": hist["content"][:900]})
         msgs.append({"role": "user", "content": user_msg})
 
-        need_stream_synthesis = True
+        need_stream_synthesis = False
         try:
             for _ in range(max(1, min(max_steps, 4))):
-                yield {"type": "status", "label": "正在分析问题并规划检索步骤…"}
-                raw_out, tag = _call_llm_messages(msgs, max_tokens=700, temperature=0.15)
-                model_tag = tag
-                engine_used = f"{tag} · ReAct Agent"
-                parsed = _parse_json_loose(raw_out)
-                if not parsed:
-                    final_parts.append(raw_out)
-                    streamed_any_delta = True
-                    yield {"type": "delta", "delta": raw_out}
-                    need_stream_synthesis = False
+                yield {"type": "status", "label": "正在分析问题并规划工具调用…"}
+                step_resp = _call_llm_with_tools(msgs, openai_tools=openai_tools, max_tokens=900, temperature=0.15)
+                model_tag = step_resp["tag"]
+                proto = step_resp["protocol"]
+                engine_used = f"{model_tag} · {'Function Calling' if proto == 'native_function_calling' else 'ReAct'} Agent"
+                plan_thought = step_resp["thought"]
+                if plan_thought:
+                    if reasoning_parts:
+                        reasoning_parts.append("\n")
+                        yield {"type": "thought", "delta": "\n"}
+                    reasoning_parts.append(plan_thought)
+                    yield {"type": "thought", "delta": plan_thought}
+
+                tcalls = [tc for tc in step_resp["tool_calls"] if tc["name"] in enabled]
+                if not tcalls:
+                    if step_resp["content"]:
+                        final_parts.append(step_resp["content"])
+                        streamed_any_delta = True
+                        yield {"type": "delta", "delta": step_resp["content"]}
+                        need_stream_synthesis = False
+                    else:
+                        need_stream_synthesis = bool(steps)
                     break
-                plan_thought = str(parsed.get("thought") or "").strip()
-                if parsed.get("ready_to_answer"):
-                    if plan_thought:
-                        if reasoning_parts:
-                            reasoning_parts.append("\n")
-                            yield {"type": "thought", "delta": "\n"}
-                        reasoning_parts.append(plan_thought)
-                        yield {"type": "thought", "delta": plan_thought}
-                    break
-                if parsed.get("final_answer"):
-                    ans = str(parsed["final_answer"]).strip()
-                    if plan_thought:
-                        reasoning_parts.append(plan_thought)
-                        yield {"type": "thought", "delta": plan_thought}
-                    final_parts.append(ans)
-                    streamed_any_delta = True
-                    yield {"type": "delta", "delta": ans}
-                    need_stream_synthesis = False
-                    break
-                action = str(parsed.get("action") or "").strip()
-                if action in enabled:
-                    action_input = parsed.get("action_input") if isinstance(parsed.get("action_input"), dict) else {}
+
+                msgs.append(step_resp["assistant_message"])
+                for tc in tcalls[:3]:
+                    action = tc["name"]
+                    action_input = tc["arguments"] if isinstance(tc["arguments"], dict) else {}
                     tool_obj = TOOL_REGISTRY[action]
                     thought = plan_thought or f"调用 {tool_obj.name_zh} 获取依据。"
                     yield {
@@ -1252,26 +1670,20 @@ def run_research_chat_stream(
                     }
                     rec = _exec_tool(thought, action, action_input)
                     yield {"type": "step", "step": {k: v for k, v in rec.items() if k != "_raw"}}
-                    msgs.append({"role": "assistant", "content": raw_out})
-                    msgs.append({
-                        "role": "user",
-                        "content": f"[Tool Observation · {action} ({rec['ms']} ms)]\n{rec['_raw'].get('observation', '')[:2600]}\n\n请基于以上工具结果继续决定下一步，或输出 {{\"thought\":\"...\",\"ready_to_answer\":true}}。",
-                    })
-                else:
-                    final_parts.append(raw_out)
-                    streamed_any_delta = True
-                    yield {"type": "delta", "delta": raw_out}
-                    need_stream_synthesis = False
-                    break
+                    obs_text = f"[{action} ({rec['ms']} ms)]\n{rec['_raw'].get('observation', '')[:2600]}"
+                    if proto == "native_function_calling":
+                        msgs.append({"role": "tool", "tool_call_id": tc["id"], "name": action, "content": obs_text})
+                    else:
+                        msgs.append({"role": "user", "content": f"[Tool Observation]\n{obs_text}"})
+                need_stream_synthesis = True
 
-            if need_stream_synthesis:
-                yield {"type": "status", "label": "正在结合文献依据实时生成回答…"}
+            if need_stream_synthesis and not final_parts:
+                yield {"type": "status", "label": "正在结合文献依据实时流式生成回答…"}
                 synth_msgs = list(msgs)
                 synth_msgs.append({
                     "role": "user",
-                    "content": "现在请直接输出清晰、通俗、严格忠于上述文献依据的中文 Markdown 最终回答，使用 [1]、[2] 标注引用编号；不要输出 JSON 外壳。",
+                    "content": "现在请直接汇总以上工具结果，流式输出严格忠于文献依据的中文 Markdown 最终回答（带 [1][2] 引用编号；若用户前提有误请明确纠偏）。",
                 })
-                engine_used = f"{model_tag} · ReAct Agent"
                 for kind, piece in _stream_llm_messages(synth_msgs, max_tokens=1350, temperature=0.2):
                     if kind == "thought":
                         reasoning_parts.append(piece)
@@ -1333,7 +1745,7 @@ def run_research_chat_stream(
             seen_ev.add(k)
             dedup_ev.append(ev)
 
-    cite_check = _verify_citations(final_answer, len(papers))
+    cite_check = verify_citation_faithfulness(final_answer, papers, dedup_ev)
     public_steps = [{k: v for k, v in s.items() if k != "_raw"} for s in steps]
     turn_index = SESSION_STORE.append_turn(sid, user_msg, final_answer, touched_indices or cite_check["valid"])
     total_ms = round((time.perf_counter() - t_all) * 1000.0, 1)

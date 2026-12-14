@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import re
 import threading
 import time
@@ -31,9 +32,11 @@ import requests
 
 try:
     from .benchmarks import RELATION_MAP, VALID_RELS
+    from .hybrid_retriever import HYBRID_RETRIEVER
     from .sci_agent import ENGINE_CONFIG, SimpleBM25
 except ImportError:  # pragma: no cover
     from benchmarks import RELATION_MAP, VALID_RELS
+    from hybrid_retriever import HYBRID_RETRIEVER
     from sci_agent import ENGINE_CONFIG, SimpleBM25
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -578,7 +581,12 @@ class PaperLibrary:
         self.starter_papers: List[Dict[str, Any]] = []
         self.papers: List[Dict[str, Any]] = []
         self._load_starters()
-        self._load_user_library()
+        if os.getenv("SCIGRAPH_EPHEMERAL_LIBRARY") == "1":
+            self.papers = [dict(p, selected=True) for p in self.starter_papers if p.get("pack") == "llm_agent"]
+            self._ephemeral = True
+        else:
+            self._ephemeral = False
+            self._load_user_library()
 
     def _load_starters(self) -> None:
         if not STARTER_PACKS_PATH.is_file():
@@ -588,6 +596,8 @@ class PaperLibrary:
         self.starter_papers = raw.get("papers", [])
 
     def _save(self) -> None:
+        if self._ephemeral:
+            return
         try:
             DATA_DIR.mkdir(parents=True, exist_ok=True)
             USER_LIBRARY_PATH.write_text(
@@ -736,56 +746,17 @@ def answer_papers_question(question: str, paper_ids: Optional[List[str]] = None)
 
     t0 = time.perf_counter()
     chunks = _build_paper_chunks(papers)
-    tokenized = [_tokenize_bilingual(f"{c['title']} {c['title_zh']} {c['section']} {c['text']}") for c in chunks]
-    bm25 = SimpleBM25(tokenized)
-
-    expanded, _ = _expand_query_terms(q)
-    q_toks = _tokenize_bilingual(expanded)
-    scores = bm25.get_scores(q_toks)
-
-    ranked_idx = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)
-    # Ensure every selected paper gets represented when possible (1 best chunk per paper first, then bonus chunks)
-    picked: List[Dict[str, Any]] = []
-    seen_chunk_idx = set()
-    per_paper: Counter = Counter()
-    max_sc = max((scores[i] for i in ranked_idx[:8]), default=0.0)
-    # Pass 1: top matching chunk per unique paper so clicking any [1]..[N] finds a card
-    for i in ranked_idx:
-        c = chunks[i]
-        if per_paper[c["cite"]] >= 1:
-            continue
-        sc = float(scores[i])
-        per_paper[c["cite"]] += 1
-        seen_chunk_idx.add(i)
-        picked.append(
-            {
-                **c,
-                "score": round(sc, 2),
-                "relevance_pct": round((sc / max_sc) * 100, 1) if max_sc > 0 else 60.0,
-            }
-        )
-        if len(picked) >= min(8, len(papers)):
-            break
-    # Pass 2: add secondary high-relevance chunk if total < 6
-    for i in ranked_idx:
-        if len(picked) >= max(6, len(papers)):
-            break
-        if i in seen_chunk_idx:
-            continue
-        c = chunks[i]
-        if per_paper[c["cite"]] >= 2:
-            continue
-        sc = float(scores[i])
-        per_paper[c["cite"]] += 1
-        seen_chunk_idx.add(i)
-        picked.append(
-            {
-                **c,
-                "score": round(sc, 2),
-                "relevance_pct": round((sc / max_sc) * 100, 1) if max_sc > 0 else 50.0,
-            }
-        )
-    picked.sort(key=lambda x: (-x["score"], x["cite"]))
+    top_k = max(6, min(8, len(papers) + 2))
+    hybrid_out = HYBRID_RETRIEVER.search(
+        query=q,
+        chunks=chunks,
+        top_k=top_k,
+        mode="hybrid_rerank",
+        diversify_by_cite=True,
+    )
+    picked: List[Dict[str, Any]] = hybrid_out["results"]
+    retrieval_backends = hybrid_out.get("backends", {})
+    retrieval_ms = hybrid_out.get("ms", 0.0)
 
     # Ensure every paper has citation mapping reference
     ref_list = [
@@ -808,7 +779,7 @@ def answer_papers_question(question: str, paper_ids: Optional[List[str]] = None)
     user_prompt = f"用户问题：{q}\n\n可用论文证据：\n{evidence_prompt}"
 
     answer_md = ""
-    mode_tag = "离线证据汇总（本地 BM25）"
+    mode_tag = "离线证据汇总（四阶混合检索+重排）"
     try:
         llm_res = _call_chat_llm(sys_prompt, user_prompt, max_tokens=1000, temperature=0.15)
     except Exception:
@@ -823,7 +794,7 @@ def answer_papers_question(question: str, paper_ids: Optional[List[str]] = None)
         is_cmp = any(k in ql for k in ("区别", "对比", "比较", "哪个好", "选哪", "差异", "compare", "vs", "优缺点"))
         is_met = any(k in ql for k in ("指标", "数据", "效果", "提升", "多少", "性能", "速度", "显存", "metric", "result"))
 
-        lines = [f"基于当前勾选的 **{len(papers)} 篇论文**，已通过 BM25 检索出 **{len(picked)} 条最相关原文证据**：\n"]
+        lines = [f"基于当前勾选的 **{len(papers)} 篇论文**，已通过 **BM25 + Dense + RRF + Reranker 四阶混合检索** 定位出 **{len(picked)} 条最相关原文证据**：\n"]
         if is_lim:
             lines.append("**核心局限与可改进点梳理：**")
             for i, p in enumerate(papers, start=1):
@@ -865,6 +836,8 @@ def answer_papers_question(question: str, paper_ids: Optional[List[str]] = None)
         "answer_md": answer_md,
         "engine_used": mode_tag,
         "ms": ms,
+        "retrieval_ms": retrieval_ms,
+        "retrieval_backends": retrieval_backends,
         "evidence": picked,
         "references": ref_list,
         "citation_check": {

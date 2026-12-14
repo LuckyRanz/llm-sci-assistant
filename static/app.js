@@ -939,8 +939,11 @@
 
   // -------------------- Status & Engine Config Modal --------------------
   const ENGINE_PRESETS = {
-    vllm: { mode: "vllm", url: "http://127.0.0.1:8000/v1/chat/completions", model: "/root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged", key: "" },
+    vllm: { mode: "vllm", url: "http://127.0.0.1:8000/v1/chat/completions", model: "scigraph-qwen2.5-7b-grpo", key: "" },
+    ollama_7b: { mode: "vllm", url: "http://127.0.0.1:11434/v1/chat/completions", model: "scigraph-7b-grpo", key: "" },
+    vllm_autodl: { mode: "vllm", url: "http://127.0.0.1:8000/v1/chat/completions", model: "/root/autodl-tmp/scigraph-gguf/SciGraph-Qwen2.5-7B-GRPO-HF", key: "" },
     qwen: { mode: "api", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen-plus", key: "" },
+    ark_deepseek: { mode: "api", url: "https://ark.cn-beijing.volces.com/api/v3/chat/completions", model: "deepseek-v4-flash-ga-260731", key: "" },
     modelscope: { mode: "api", url: "https://api-inference.modelscope.cn/v1/chat/completions", model: "Qwen/Qwen2.5-72B-Instruct", key: "" },
     deepseek: { mode: "api", url: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-chat", key: "" },
   };
@@ -959,7 +962,7 @@
   }
 
   function isLocalEndpointUrl(u) {
-    return /^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(String(u || "").trim());
+    return /^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9\-]+\.local)(:\d+)?(\/|$)/i.test(String(u || "").trim());
   }
 
   function syncOnlinePresetHighlight() {
@@ -968,6 +971,11 @@
     $$("#cfg-online-presets .preset-opt").forEach((b) => {
       const p = ENGINE_PRESETS[b.dataset.preset];
       const matched = Boolean(p && modalSelectedMode === "api" && curUrl === p.url && curModel === p.model);
+      b.classList.toggle("active", matched);
+    });
+    $$("#cfg-local-presets .preset-opt").forEach((b) => {
+      const p = ENGINE_PRESETS[b.dataset.localPreset];
+      const matched = Boolean(p && modalSelectedMode === "vllm" && curUrl === p.url && curModel === p.model);
       b.classList.toggle("active", matched);
     });
   }
@@ -996,6 +1004,7 @@
     const isLocal = next === "vllm";
     $("#cfg-offline-note")?.classList.toggle("hidden", !isOffline);
     $("#cfg-online-presets")?.classList.toggle("hidden", !isOnline);
+    $("#cfg-local-presets")?.classList.toggle("hidden", !isLocal);
     $("#cfg-local-note")?.classList.toggle("hidden", !isLocal);
     $("#cfg-conn-fields")?.classList.toggle("hidden", isOffline);
     $("#btn-test-conn")?.classList.toggle("hidden", isOffline);
@@ -1007,10 +1016,10 @@
       $("#cfg-key").value = draft.key || "";
       $("#cfg-url").placeholder = isOnline
         ? "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
-        : "http://127.0.0.1:8000/v1/chat/completions";
+        : "http://127.0.0.1:8000/v1/chat/completions (或 Jetson 局域网 IP)";
       $("#cfg-model").placeholder = isOnline
         ? "如 qwen-plus / deepseek-chat / Qwen/Qwen2.5-72B-Instruct"
-        : "如 /root/autodl-tmp/models/Qwen2.5-7B-SciERC-Merged";
+        : "如 scigraph-qwen2.5-7b-grpo / scigraph-7b-grpo";
       const keyLbl = $("#cfg-key-label");
       if (keyLbl) {
         keyLbl.textContent = isOnline
@@ -1104,6 +1113,9 @@
         }),
       });
       const res = await resp.json();
+      if (res.resolved_model && $("#cfg-model")) {
+        $("#cfg-model").value = res.resolved_model;
+      }
       box.className = `test-msg ${res.ok ? "ok" : "bad"}`;
       box.textContent = res.message || (res.ok ? "连接成功" : "连接失败");
     } catch (err) {
@@ -4324,7 +4336,7 @@
 
   function updateLivePreview() {
     const mk = composeMarked($("#plain-sent-input").value, $("#head-ent-input").value, $("#tail-ent-input").value);
-    if (mk) { $("#live-marked-preview").innerHTML = highlightMarkedTextHtml(mk); $("#raw-sent-input").value = mk; }
+    if (mk) { $("#live-marked-preview").innerHTML = highlightMarkedTextHtml(mk); }
     else { $("#live-marked-preview").innerHTML = `<span style="color:#b45309;">请确保 A / B 两个词原样出现在原句中且不重叠。</span>`; }
   }
 
@@ -4338,12 +4350,38 @@
     if (d.error && !d.audit) {
       verdict.className = "verdict-badge bad"; verdict.textContent = "输入有误";
       $("#ext-triple-visual").innerHTML = `<span style="color:#b91c1c;">${esc(d.error)}</span>`;
-      $("#ext-checks").innerHTML = ""; return;
+      $("#ext-checks").innerHTML = "";
+      $("#ext-plain-sentence").classList.add("hidden");
+      state.lastExtractJson = "";
+      $("#ext-json").textContent = "";
+      return;
     }
     verdict.className = `verdict-badge ${d.ok ? "ok" : "bad"}`;
     verdict.textContent = d.ok ? "✓ 三道质检全过" : "✕ 质检拦截异常";
     $("#ext-engine-meta").textContent = `${d.engine_used || "离线"} · ${d.ms ?? "--"} ms`;
-    if (d.result?.head && d.result?.tail) {
+    if (Array.isArray(d.triples)) {
+      const list = $("#ext-triple-visual");
+      list.replaceChildren();
+      $("#ext-plain-sentence").classList.add("hidden");
+      if (d.ok && d.triples.length) {
+        const table = document.createElement("table");
+        const header = table.createTHead().insertRow();
+        for (const label of ["头实体", "关系", "尾实体"]) {
+          const cell = document.createElement("th");
+          cell.scope = "col";
+          cell.textContent = label;
+          header.append(cell);
+        }
+        const body = table.createTBody();
+        for (const triple of d.triples) {
+          const row = body.insertRow();
+          for (const value of [triple.head, triple.relation, triple.tail]) row.insertCell().textContent = value;
+        }
+        list.append(table);
+      } else {
+        list.textContent = d.ok ? "该片段没有抽取到目标关系。" : "本次抽取未通过核验。";
+      }
+    } else if (d.result?.head && d.result?.tail) {
       const rm = relMeta(d.result.relation);
       $("#ext-triple-visual").innerHTML = `<span class="tv-node head">${esc(d.result.head)}</span><span class="tv-arrow">${relBadgeHtml(d.result.relation, state.relMap[d.result.relation] ? "both" : "en")}<span class="mono">──────▶</span></span><span class="tv-node tail">${esc(d.result.tail)}</span>`;
       const ps = $("#ext-plain-sentence"); ps.classList.remove("hidden");
@@ -4353,7 +4391,9 @@
     }
     const ch = d.audit?.checks || {};
     $("#ext-checks").innerHTML = ["json_schema", "relation_enum", "entity_grounding"].map((k) => ch[k] ? `<div class="check-row ${ch[k].ok ? "ok" : "bad"}"><span class="${ch[k].ok ? "gate-ok" : "gate-bad"}">${ch[k].ok ? "✓" : "✕"}</span><div><div class="check-title">${esc(ch[k].label)}</div><div class="check-detail">${esc(ch[k].detail)}</div></div></div>` : "").join("");
-    state.lastExtractJson = d.result ? JSON.stringify(d.result, null, 2) : String(d.raw || "");
+    state.lastExtractJson = Array.isArray(d.triples)
+      ? (d.ok ? JSON.stringify({ triples: d.triples }, null, 2) : String(d.audit?.raw || ""))
+      : (d.result ? JSON.stringify(d.result, null, 2) : String(d.raw || ""));
     $("#ext-json").textContent = state.lastExtractJson;
   }
 
@@ -4391,6 +4431,15 @@
 
     $("#tbl-acc-body").innerHTML = state.bench.accuracy.map((r) => `<tr class="${r.id === "vllm_fp8" ? "row-best" : ""}"><td><strong>${esc(r.label)}</strong></td><td class="mono">${esc(r.engine)}</td><td class="num">${r.strict_json.toFixed(2)}%</td><td class="num">${r.entity_exact.toFixed(2)}%</td><td class="num">${r.relation_acc.toFixed(2)}%</td><td class="num"><strong>${r.macro_f1.toFixed(2)}%</strong></td><td class="num"><strong>${r.strict_e2e.toFixed(2)}%</strong></td><td class="num">${r.eval_time_s.toFixed(1)} 秒</td><td class="wrap">${esc(r.note)}</td></tr>`).join("");
     $("#tbl-serving-body").innerHTML = state.bench.serving.map((r) => `<tr class="${r.code === "vLLM FP8" && r.concurrency === 32 ? "row-best" : ""}"><td><strong>${esc(r.engine)}</strong></td><td class="num">${r.concurrency} 人</td><td class="num"><strong>${r.throughput.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</strong></td><td class="num">${r.ttft_ms.toFixed(1)}</td><td class="num">${r.tpot_ms.toFixed(1)}</td><td class="num">${r.p99_s.toFixed(2)}</td><td class="num">${r.speedup.toFixed(2)}×</td><td><span class="${r.p99_s <= 2.0 ? "sla-ok" : "sla-miss"}">${r.p99_s <= 2.0 ? "✓ 达标" : ">2s"}</span></td></tr>`).join("");
+    if ($("#tbl-stage4-body") && Array.isArray(state.bench.stage4_multitask)) {
+      $("#tbl-stage4-body").innerHTML = state.bench.stage4_multitask.map((r) => `<tr class="${r.best_col === "grpo" ? "row-best" : ""}"><td><strong>${esc(r.metric)}</strong></td><td class="num">${r.count}</td><td class="num">${esc(r.base)}</td><td class="num">${r.best_col === "sft" ? `<strong>${esc(r.sft)}</strong>` : esc(r.sft)}</td><td class="num">${r.best_col === "dpo" ? `<strong>${esc(r.dpo)}</strong>` : esc(r.dpo)}</td><td class="num">${r.best_col === "grpo" ? `<strong>${esc(r.grpo)}</strong>` : esc(r.grpo)}</td><td class="wrap">${esc(r.note)}</td></tr>`).join("");
+    }
+    if ($("#tbl-rag-body") && Array.isArray(state.bench.rag_ablation)) {
+      $("#tbl-rag-body").innerHTML = state.bench.rag_ablation.map((r) => `<tr class="${r.best ? "row-best" : ""}"><td><strong>${esc(r.label)}</strong></td><td class="num"><strong>${r.recall_at_1.toFixed(2)}%</strong></td><td class="num">${r.recall_at_3.toFixed(2)}%</td><td class="num">${r.recall_at_5.toFixed(2)}%</td><td class="num"><strong>${r.mrr_at_5.toFixed(2)}%</strong></td><td class="num">${r.section_disambig_r1.toFixed(2)}%</td><td class="num">${r.latency_ms.toFixed(2)} ms</td><td class="wrap">${esc(r.note)}</td></tr>`).join("");
+    }
+    if ($("#tbl-agentbench-body") && Array.isArray(state.bench.agent_bench)) {
+      $("#tbl-agentbench-body").innerHTML = state.bench.agent_bench.map((r) => `<tr class="${r.best ? "row-best" : ""}"><td><strong>${esc(r.model)}</strong></td><td class="mono">${esc(r.protocol)}</td><td class="num">${r.task_success.toFixed(2)}%</td><td class="num">${r.tool_f1.toFixed(2)}%</td><td class="num"><strong>${r.multi_hop.toFixed(2)}%</strong></td><td class="num">${r.coref_acc.toFixed(2)}%</td><td class="num"><strong>${r.trap_abstain.toFixed(2)}%</strong></td><td class="num">${r.numeric_grounding.toFixed(2)}%</td><td class="wrap">${esc(r.note)}</td></tr>`).join("");
+    }
 
     const m = state.bench.memory, tot = m.gpu_total_gib;
     const vx = (g) => 86 + (g / tot) * 448;
@@ -4445,7 +4494,20 @@
 
     const eWrap = $("#extract-examples");
     eWrap.innerHTML = state.bench.extraction_examples.map((ex, i) => `<button class="chip ${i === 0 ? "active" : ""}" data-i="${i}" type="button">${esc(ex.label)} <span class="chip-tag">${esc(ex.expected_zh)}</span></button>`).join("");
-    eWrap.onclick = (e) => { const b = e.target.closest(".chip"); if (!b) return; $$("#extract-examples .chip").forEach((c) => c.classList.remove("active")); b.classList.add("active"); const ex = state.bench.extraction_examples[Number(b.dataset.i)]; $("#plain-sent-input").value = ex.plain; $("#head-ent-input").value = ex.head; $("#tail-ent-input").value = ex.tail; renderSuggestChips(); updateLivePreview(); runExtract(false); };
+    eWrap.onclick = (e) => {
+      const b = e.target.closest(".chip");
+      if (!b) return;
+      $$("#extract-examples .chip").forEach((c) => c.classList.remove("active"));
+      b.classList.add("active");
+      const ex = state.bench.extraction_examples[Number(b.dataset.i)];
+      $("#plain-sent-input").value = ex.plain;
+      $("#raw-sent-input").value = ex.plain;
+      $("#head-ent-input").value = ex.head;
+      $("#tail-ent-input").value = ex.tail;
+      renderSuggestChips();
+      updateLivePreview();
+      runExtract(false);
+    };
 
     $("#base-vs-sft-grid").innerHTML = state.bench.base_vs_sft.map((c) => `<div class="case-card"><div class="case-title">${esc(c.title)}</div><div class="case-sent">${highlightMarkedTextHtml(c.sentence)}</div><div class="case-col bad"><div class="case-col-tag">✕ 未训练原版失误</div><div class="case-code">${esc(c.base_pred)}</div><div>${esc(c.base_issue)}</div></div><div class="case-col good"><div class="case-col-tag">✓ 专项训练后</div><div class="case-code">${esc(c.sft_pred)}</div><div>${esc(c.sft_note)}</div></div></div>`).join("");
   }
@@ -5120,6 +5182,14 @@
         if (!p) return;
         modeDrafts.api = { url: p.url, model: p.model, key: modeDrafts.api.key || "" };
         applyConfigModalMode("api", false);
+      };
+    });
+    $$("#cfg-local-presets .preset-opt").forEach((b) => {
+      b.onclick = () => {
+        const p = ENGINE_PRESETS[b.dataset.localPreset];
+        if (!p) return;
+        modeDrafts.vllm = { url: p.url, model: p.model, key: modeDrafts.vllm.key || "" };
+        applyConfigModalMode("vllm", false);
       };
     });
     $("#cfg-url")?.addEventListener("input", syncOnlinePresetHighlight);

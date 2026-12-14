@@ -1,0 +1,3021 @@
+{
+  "scoring_version": 2,
+  "query_sha256": "934f685af287f606c242b6ef51b5145549aaf2ee75ae53076060560aa30efcfe",
+  "corpus_sha256": "1d3dfa61c3791b53e1dcedbbdd1112d5be5a141314b586c242399311d5f4842a",
+  "runtime": {
+    "python": "3.11.5",
+    "os": "Windows",
+    "arch": "",
+    "packages": {
+      "numpy": "2.3.4",
+      "scipy": "1.16.3",
+      "scikit-learn": "1.7.2"
+    }
+  },
+  "ablation": [
+    {
+      "mode": "bm25",
+      "num_queries": 64,
+      "corpus_chunks": 288,
+      "paper_hit_at_1": 70.31,
+      "recall_at_1": 65.62,
+      "recall_at_3": 71.88,
+      "recall_at_5": 73.44,
+      "mrr_at_5": 68.88,
+      "ndcg_at_5": 58.04,
+      "avg_latency_ms": 1.09,
+      "by_category": {
+        "cross_lingual": {
+          "count": 16,
+          "recall_at_1": 0.0,
+          "recall_at_5": 0.0,
+          "mrr_at_5": 0.0
+        },
+        "synonym_paraphrase": {
+          "count": 16,
+          "recall_at_1": 81.25,
+          "recall_at_5": 93.75,
+          "mrr_at_5": 87.5
+        },
+        "exact_acronym_metric": {
+          "count": 16,
+          "recall_at_1": 87.5,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 91.15
+        },
+        "section_disambiguation": {
+          "count": 16,
+          "recall_at_1": 93.75,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 96.88
+        }
+      },
+      "backends": {
+        "sparse": "Okapi-BM25 (k1=1.5, b=0.75)",
+        "dense": "Local-Subword-LSA (dim=96, Cross-Lingual Concept Space)",
+        "fusion": "single-channel",
+        "reranker": "disabled"
+      },
+      "rankings": [
+        {
+          "query_id": "q01",
+          "gold_chunk_id": "scierc-distractor-001",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::problem",
+            "p-patchtst-2023::problem",
+            "p-lora-2022::method",
+            "p-pca-jp2k-2007::method",
+            "p-qlora-2023::method"
+          ]
+        },
+        {
+          "query_id": "q02",
+          "gold_chunk_id": "en::scierc-vt-01",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::limitations",
+            "p-ctcsn-ref::method",
+            "p-ccsds-2019::metrics",
+            "p-lora-2022::method",
+            "p-pca-jp2k-2007::method"
+          ]
+        },
+        {
+          "query_id": "q03",
+          "gold_chunk_id": "en::scierc-vt-03",
+          "top5_chunk_ids": [
+            "p-qlora-2023::metrics",
+            "p-pca-jp2k-2007::limitations",
+            "p-ctcsn-ref::metrics",
+            "p-ctcsn-ref::problem",
+            "p-paperqa2-2024::metrics"
+          ]
+        },
+        {
+          "query_id": "q04",
+          "gold_chunk_id": "en::scierc-vt-04",
+          "top5_chunk_ids": [
+            "p-vllm-2023::method",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::limitations",
+            "p-xlstm-2024::metrics",
+            "p-pca-jp2k-2007::problem"
+          ]
+        },
+        {
+          "query_id": "q05",
+          "gold_chunk_id": "en::scierc-vt-05",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::method",
+            "p-pca-jp2k-2007::method",
+            "p-ctcsn-ref::method",
+            "p-pca-jp2k-2007::metrics",
+            "p-pca-jp2k-2007::limitations"
+          ]
+        },
+        {
+          "query_id": "q06",
+          "gold_chunk_id": "en::scierc-mt-01",
+          "top5_chunk_ids": [
+            "p-scierc-2018::metrics",
+            "p-vllm-2023::metrics",
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::method",
+            "p-ccsds-2019::metrics"
+          ]
+        },
+        {
+          "query_id": "q07",
+          "gold_chunk_id": "en::scierc-mt-04",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-mwcnet-2026::method",
+            "p-ctcsn-ref::method",
+            "p-patchtst-2023::problem",
+            "p-itransformer-2024::limitations"
+          ]
+        },
+        {
+          "query_id": "q08",
+          "gold_chunk_id": "en::scierc-mt-05",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-ctcsn-ref::method",
+            "p-mwcnet-2026::method",
+            "p-patchtst-2023::problem",
+            "p-patchtst-2023::method"
+          ]
+        },
+        {
+          "query_id": "q09",
+          "gold_chunk_id": "en::scierc-sr-01",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::problem",
+            "p-itransformer-2024::metrics",
+            "p-tvfemd-wu-2026::problem",
+            "p-scierc-2018::problem",
+            "p-itransformer-2024::problem"
+          ]
+        },
+        {
+          "query_id": "q10",
+          "gold_chunk_id": "en::scierc-sr-02",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::problem",
+            "p-lora-2022::problem",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::metrics",
+            "p-lora-2022::metrics"
+          ]
+        },
+        {
+          "query_id": "q11",
+          "gold_chunk_id": "en::scierc-sr-04",
+          "top5_chunk_ids": [
+            "p-qlora-2023::metrics",
+            "p-patchtst-2023::metrics",
+            "p-paperqa2-2024::metrics",
+            "p-itransformer-2024::metrics",
+            "p-qlora-2023::method"
+          ]
+        },
+        {
+          "query_id": "q12",
+          "gold_chunk_id": "en::scierc-sr-05",
+          "top5_chunk_ids": [
+            "p-vllm-2023::metrics",
+            "p-tvfemd-wu-2026::problem",
+            "p-scierc-2018::method",
+            "p-mwcnet-2026::limitations",
+            "p-lora-2022::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q13",
+          "gold_chunk_id": "en::scierc-seg-01",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::metrics",
+            "p-itransformer-2024::method",
+            "p-xlstm-2024::limitations"
+          ]
+        },
+        {
+          "query_id": "q14",
+          "gold_chunk_id": "en::scierc-seg-02",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::method",
+            "p-ccsds-2019::limitations",
+            "p-pca-jp2k-2007::limitations",
+            "p-pca-jp2k-2007::method",
+            "p-pca-jp2k-2007::metrics"
+          ]
+        },
+        {
+          "query_id": "q15",
+          "gold_chunk_id": "en::scierc-seg-03",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::method",
+            "p-ccsds-2019::problem",
+            "p-itransformer-2024::method",
+            "p-xlstm-2024::limitations",
+            "p-ctcsn-ref::problem"
+          ]
+        },
+        {
+          "query_id": "q16",
+          "gold_chunk_id": "en::scierc-seg-04",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::limitations",
+            "p-xlstm-2024::metrics",
+            "p-ctcsn-ref::metrics",
+            "p-itransformer-2024::metrics",
+            "p-pca-jp2k-2007::metrics"
+          ]
+        },
+        {
+          "query_id": "q17",
+          "gold_chunk_id": "p-lora-2022::en_abstract",
+          "top5_chunk_ids": [
+            "p-lora-2022::en_abstract",
+            "scierc-distractor-074",
+            "p-qlora-2023::en_abstract",
+            "p-lora-2022::method",
+            "p-lora-2022::problem"
+          ]
+        },
+        {
+          "query_id": "q18",
+          "gold_chunk_id": "p-qlora-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-qlora-2023::en_abstract",
+            "p-qlora-2023::method",
+            "scierc-distractor-114",
+            "scierc-distractor-054",
+            "scierc-distractor-011"
+          ]
+        },
+        {
+          "query_id": "q19",
+          "gold_chunk_id": "p-vllm-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-vllm-2023::en_abstract",
+            "p-xlstm-2024::en_abstract",
+            "p-vllm-2023::metrics",
+            "scierc-distractor-016",
+            "scierc-distractor-061"
+          ]
+        },
+        {
+          "query_id": "q20",
+          "gold_chunk_id": "p-scierc-2018::en_abstract",
+          "top5_chunk_ids": [
+            "p-scierc-2018::en_abstract",
+            "p-scierc-2018::method",
+            "scierc-distractor-196",
+            "scierc-distractor-197",
+            "en::scierc-seg-05"
+          ]
+        },
+        {
+          "query_id": "q21",
+          "gold_chunk_id": "p-paperqa2-2024::en_abstract",
+          "top5_chunk_ids": [
+            "scierc-distractor-183",
+            "scierc-distractor-119",
+            "scierc-distractor-032",
+            "scierc-distractor-075",
+            "scierc-distractor-182"
+          ]
+        },
+        {
+          "query_id": "q22",
+          "gold_chunk_id": "p-patchtst-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::en_abstract",
+            "p-patchtst-2023::method",
+            "scierc-distractor-137",
+            "en::scierc-mt-05",
+            "p-xlstm-2024::metrics"
+          ]
+        },
+        {
+          "query_id": "q23",
+          "gold_chunk_id": "p-itransformer-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::en_abstract",
+            "p-itransformer-2024::en_abstract",
+            "scierc-distractor-175",
+            "p-itransformer-2024::method",
+            "scierc-distractor-118"
+          ]
+        },
+        {
+          "query_id": "q24",
+          "gold_chunk_id": "p-xlstm-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::en_abstract",
+            "p-xlstm-2024::method",
+            "en::scierc-mt-04",
+            "scierc-distractor-198",
+            "scierc-distractor-070"
+          ]
+        },
+        {
+          "query_id": "q25",
+          "gold_chunk_id": "p-tvfemd-wu-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::en_abstract",
+            "scierc-distractor-196",
+            "en::scierc-mt-03",
+            "en::scierc-sr-02",
+            "p-tvfemd-wu-2026::method"
+          ]
+        },
+        {
+          "query_id": "q26",
+          "gold_chunk_id": "p-pca-jp2k-2007::en_abstract",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-pca-jp2k-2007::en_abstract",
+            "scierc-distractor-178",
+            "p-ccsds-2019::method",
+            "scierc-distractor-095"
+          ]
+        },
+        {
+          "query_id": "q27",
+          "gold_chunk_id": "p-ccsds-2019::en_abstract",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::en_abstract",
+            "en::scierc-sr-04",
+            "p-ccsds-2019::method",
+            "scierc-distractor-168",
+            "scierc-distractor-052"
+          ]
+        },
+        {
+          "query_id": "q28",
+          "gold_chunk_id": "p-ctcsn-ref::en_abstract",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::en_abstract",
+            "p-ctcsn-ref::metrics",
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::method",
+            "p-ctcsn-ref::problem"
+          ]
+        },
+        {
+          "query_id": "q29",
+          "gold_chunk_id": "p-mwcnet-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::method",
+            "en::scierc-sr-04"
+          ]
+        },
+        {
+          "query_id": "q30",
+          "gold_chunk_id": "p-lora-2022::limitations",
+          "top5_chunk_ids": [
+            "p-lora-2022::limitations",
+            "p-lora-2022::problem",
+            "p-qlora-2023::limitations",
+            "p-lora-2022::metrics",
+            "p-lora-2022::method"
+          ]
+        },
+        {
+          "query_id": "q31",
+          "gold_chunk_id": "p-tvfemd-wu-2026::limitations",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::metrics",
+            "p-tvfemd-wu-2026::problem",
+            "p-patchtst-2023::metrics",
+            "p-patchtst-2023::problem"
+          ]
+        },
+        {
+          "query_id": "q32",
+          "gold_chunk_id": "p-mwcnet-2026::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::limitations",
+            "p-pca-jp2k-2007::problem",
+            "p-vllm-2023::method",
+            "p-lora-2022::limitations",
+            "p-qlora-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q33",
+          "gold_chunk_id": "p-mwcnet-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::metrics",
+            "scierc-distractor-057",
+            "p-pca-jp2k-2007::metrics"
+          ]
+        },
+        {
+          "query_id": "q34",
+          "gold_chunk_id": "p-mwcnet-2026::metrics",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::problem"
+          ]
+        },
+        {
+          "query_id": "q35",
+          "gold_chunk_id": "p-tvfemd-wu-2026::metrics",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::metrics",
+            "p-lora-2022::method",
+            "p-patchtst-2023::metrics",
+            "p-qlora-2023::metrics",
+            "p-xlstm-2024::limitations"
+          ]
+        },
+        {
+          "query_id": "q36",
+          "gold_chunk_id": "p-ccsds-2019::metrics",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::metrics",
+            "p-ccsds-2019::en_abstract",
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::method",
+            "p-ccsds-2019::limitations"
+          ]
+        },
+        {
+          "query_id": "q37",
+          "gold_chunk_id": "p-pca-jp2k-2007::en_abstract",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::en_abstract",
+            "p-pca-jp2k-2007::method",
+            "p-mwcnet-2026::en_abstract",
+            "scierc-distractor-079",
+            "scierc-distractor-178"
+          ]
+        },
+        {
+          "query_id": "q38",
+          "gold_chunk_id": "p-lora-2022::method",
+          "top5_chunk_ids": [
+            "p-lora-2022::method",
+            "scierc-distractor-190",
+            "scierc-distractor-073",
+            "scierc-distractor-074",
+            "scierc-distractor-070"
+          ]
+        },
+        {
+          "query_id": "q39",
+          "gold_chunk_id": "p-qlora-2023::metrics",
+          "top5_chunk_ids": [
+            "p-qlora-2023::metrics",
+            "p-qlora-2023::en_abstract",
+            "p-ctcsn-ref::en_abstract",
+            "p-qlora-2023::problem",
+            "p-lora-2022::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q40",
+          "gold_chunk_id": "p-scierc-2018::metrics",
+          "top5_chunk_ids": [
+            "p-scierc-2018::metrics",
+            "p-scierc-2018::en_abstract",
+            "scierc-distractor-008",
+            "p-scierc-2018::method",
+            "scierc-distractor-009"
+          ]
+        },
+        {
+          "query_id": "q41",
+          "gold_chunk_id": "p-paperqa2-2024::metrics",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::metrics",
+            "p-paperqa2-2024::method",
+            "p-paperqa2-2024::en_abstract",
+            "p-lora-2022::en_abstract",
+            "p-lora-2022::problem"
+          ]
+        },
+        {
+          "query_id": "q42",
+          "gold_chunk_id": "p-patchtst-2023::metrics",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::metrics",
+            "p-xlstm-2024::en_abstract",
+            "p-patchtst-2023::method",
+            "p-lora-2022::en_abstract",
+            "p-lora-2022::problem"
+          ]
+        },
+        {
+          "query_id": "q43",
+          "gold_chunk_id": "p-itransformer-2024::metrics",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::en_abstract",
+            "p-itransformer-2024::metrics",
+            "scierc-distractor-178",
+            "scierc-distractor-004"
+          ]
+        },
+        {
+          "query_id": "q44",
+          "gold_chunk_id": "p-xlstm-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::en_abstract",
+            "p-xlstm-2024::method",
+            "scierc-distractor-123",
+            "scierc-distractor-015",
+            "scierc-distractor-023"
+          ]
+        },
+        {
+          "query_id": "q45",
+          "gold_chunk_id": "p-mwcnet-2026::method",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::metrics"
+          ]
+        },
+        {
+          "query_id": "q46",
+          "gold_chunk_id": "p-vllm-2023::limitations",
+          "top5_chunk_ids": [
+            "p-vllm-2023::limitations",
+            "p-lora-2022::en_abstract",
+            "p-lora-2022::problem",
+            "p-lora-2022::method",
+            "p-lora-2022::metrics"
+          ]
+        },
+        {
+          "query_id": "q47",
+          "gold_chunk_id": "p-lora-2022::metrics",
+          "top5_chunk_ids": [
+            "p-lora-2022::metrics",
+            "p-lora-2022::en_abstract",
+            "p-lora-2022::problem",
+            "p-lora-2022::method",
+            "p-lora-2022::limitations"
+          ]
+        },
+        {
+          "query_id": "q48",
+          "gold_chunk_id": "p-ctcsn-ref::metrics",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::method"
+          ]
+        },
+        {
+          "query_id": "q49",
+          "gold_chunk_id": "p-patchtst-2023::limitations",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::limitations",
+            "p-itransformer-2024::limitations",
+            "p-patchtst-2023::method",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::method"
+          ]
+        },
+        {
+          "query_id": "q50",
+          "gold_chunk_id": "p-patchtst-2023::method",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::method",
+            "p-itransformer-2024::method",
+            "p-vllm-2023::method",
+            "p-patchtst-2023::problem",
+            "p-xlstm-2024::problem"
+          ]
+        },
+        {
+          "query_id": "q51",
+          "gold_chunk_id": "p-itransformer-2024::limitations",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::metrics",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q52",
+          "gold_chunk_id": "p-itransformer-2024::method",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::limitations",
+            "p-vllm-2023::method",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::metrics"
+          ]
+        },
+        {
+          "query_id": "q53",
+          "gold_chunk_id": "p-qlora-2023::limitations",
+          "top5_chunk_ids": [
+            "p-qlora-2023::limitations",
+            "p-lora-2022::method",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::method",
+            "p-lora-2022::metrics"
+          ]
+        },
+        {
+          "query_id": "q54",
+          "gold_chunk_id": "p-qlora-2023::method",
+          "top5_chunk_ids": [
+            "p-qlora-2023::method",
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::metrics",
+            "p-tvfemd-wu-2026::method"
+          ]
+        },
+        {
+          "query_id": "q55",
+          "gold_chunk_id": "p-vllm-2023::limitations",
+          "top5_chunk_ids": [
+            "p-vllm-2023::limitations",
+            "p-vllm-2023::problem",
+            "p-scierc-2018::limitations",
+            "p-lora-2022::limitations",
+            "p-vllm-2023::metrics"
+          ]
+        },
+        {
+          "query_id": "q56",
+          "gold_chunk_id": "p-vllm-2023::problem",
+          "top5_chunk_ids": [
+            "p-vllm-2023::problem",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::method",
+            "p-lora-2022::problem",
+            "p-vllm-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q57",
+          "gold_chunk_id": "p-paperqa2-2024::limitations",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::limitations",
+            "p-lora-2022::problem",
+            "p-paperqa2-2024::method",
+            "p-paperqa2-2024::problem",
+            "p-vllm-2023::metrics"
+          ]
+        },
+        {
+          "query_id": "q58",
+          "gold_chunk_id": "p-paperqa2-2024::problem",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::en_abstract",
+            "p-qlora-2023::problem",
+            "p-paperqa2-2024::limitations",
+            "p-paperqa2-2024::metrics"
+          ]
+        },
+        {
+          "query_id": "q59",
+          "gold_chunk_id": "p-scierc-2018::limitations",
+          "top5_chunk_ids": [
+            "p-scierc-2018::limitations",
+            "p-scierc-2018::problem",
+            "p-xlstm-2024::limitations",
+            "p-itransformer-2024::metrics",
+            "p-scierc-2018::metrics"
+          ]
+        },
+        {
+          "query_id": "q60",
+          "gold_chunk_id": "p-mwcnet-2026::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::limitations",
+            "p-lora-2022::problem",
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::metrics",
+            "p-ccsds-2019::metrics"
+          ]
+        },
+        {
+          "query_id": "q61",
+          "gold_chunk_id": "p-tvfemd-wu-2026::limitations",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::problem",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::metrics",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q62",
+          "gold_chunk_id": "p-xlstm-2024::limitations",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::limitations",
+            "p-itransformer-2024::limitations",
+            "p-tvfemd-wu-2026::problem",
+            "p-tvfemd-wu-2026::metrics",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q63",
+          "gold_chunk_id": "p-ccsds-2019::limitations",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::limitations",
+            "p-ccsds-2019::metrics",
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::method",
+            "p-ccsds-2019::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q64",
+          "gold_chunk_id": "p-pca-jp2k-2007::limitations",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::metrics",
+            "p-pca-jp2k-2007::limitations",
+            "p-ccsds-2019::metrics",
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::limitations"
+          ]
+        }
+      ],
+      "label": "1. Sparse Only (Okapi BM25)"
+    },
+    {
+      "mode": "dense",
+      "num_queries": 64,
+      "corpus_chunks": 288,
+      "paper_hit_at_1": 84.38,
+      "recall_at_1": 75.0,
+      "recall_at_3": 84.38,
+      "recall_at_5": 95.31,
+      "mrr_at_5": 81.85,
+      "ndcg_at_5": 83.83,
+      "avg_latency_ms": 10.24,
+      "by_category": {
+        "cross_lingual": {
+          "count": 16,
+          "recall_at_1": 56.25,
+          "recall_at_5": 81.25,
+          "mrr_at_5": 65.83
+        },
+        "synonym_paraphrase": {
+          "count": 16,
+          "recall_at_1": 81.25,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 88.75
+        },
+        "exact_acronym_metric": {
+          "count": 16,
+          "recall_at_1": 75.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 80.94
+        },
+        "section_disambiguation": {
+          "count": 16,
+          "recall_at_1": 87.5,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 91.88
+        }
+      },
+      "backends": {
+        "sparse": "Okapi-BM25 (k1=1.5, b=0.75)",
+        "dense": "Local-Subword-LSA (dim=96, Cross-Lingual Concept Space)",
+        "fusion": "single-channel",
+        "reranker": "disabled"
+      },
+      "rankings": [
+        {
+          "query_id": "q01",
+          "gold_chunk_id": "scierc-distractor-001",
+          "top5_chunk_ids": [
+            "scierc-distractor-001",
+            "scierc-distractor-004",
+            "scierc-distractor-003",
+            "scierc-distractor-002",
+            "scierc-distractor-006"
+          ]
+        },
+        {
+          "query_id": "q02",
+          "gold_chunk_id": "en::scierc-vt-01",
+          "top5_chunk_ids": [
+            "en::scierc-vt-04",
+            "en::scierc-vt-01",
+            "en::scierc-vt-02",
+            "scierc-distractor-011",
+            "en::scierc-vt-05"
+          ]
+        },
+        {
+          "query_id": "q03",
+          "gold_chunk_id": "en::scierc-vt-03",
+          "top5_chunk_ids": [
+            "en::scierc-vt-03",
+            "en::scierc-vt-06",
+            "en::scierc-vt-07",
+            "en::scierc-vt-02",
+            "en::scierc-vt-01"
+          ]
+        },
+        {
+          "query_id": "q04",
+          "gold_chunk_id": "en::scierc-vt-04",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::problem",
+            "p-tvfemd-wu-2026::metrics",
+            "p-vllm-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q05",
+          "gold_chunk_id": "en::scierc-vt-05",
+          "top5_chunk_ids": [
+            "en::scierc-vt-05",
+            "en::scierc-vt-06",
+            "en::scierc-vt-04",
+            "en::scierc-vt-07",
+            "p-tvfemd-wu-2026::limitations"
+          ]
+        },
+        {
+          "query_id": "q06",
+          "gold_chunk_id": "en::scierc-mt-01",
+          "top5_chunk_ids": [
+            "en::scierc-mt-01",
+            "en::scierc-mt-02",
+            "en::scierc-mt-03",
+            "scierc-distractor-161",
+            "en::scierc-mt-04"
+          ]
+        },
+        {
+          "query_id": "q07",
+          "gold_chunk_id": "en::scierc-mt-04",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::limitations",
+            "p-itransformer-2024::metrics",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::method",
+            "p-mwcnet-2026::method"
+          ]
+        },
+        {
+          "query_id": "q08",
+          "gold_chunk_id": "en::scierc-mt-05",
+          "top5_chunk_ids": [
+            "en::scierc-mt-05",
+            "en::scierc-mt-04",
+            "en::scierc-mt-06",
+            "en::scierc-mt-01",
+            "en::scierc-mt-03"
+          ]
+        },
+        {
+          "query_id": "q09",
+          "gold_chunk_id": "en::scierc-sr-01",
+          "top5_chunk_ids": [
+            "en::scierc-sr-01",
+            "en::scierc-sr-05",
+            "en::scierc-sr-02",
+            "en::scierc-sr-03",
+            "en::scierc-sr-04"
+          ]
+        },
+        {
+          "query_id": "q10",
+          "gold_chunk_id": "en::scierc-sr-02",
+          "top5_chunk_ids": [
+            "p-qlora-2023::limitations",
+            "p-lora-2022::limitations",
+            "p-lora-2022::problem",
+            "p-qlora-2023::problem",
+            "p-lora-2022::method"
+          ]
+        },
+        {
+          "query_id": "q11",
+          "gold_chunk_id": "en::scierc-sr-04",
+          "top5_chunk_ids": [
+            "en::scierc-sr-04",
+            "en::scierc-sr-02",
+            "en::scierc-sr-03",
+            "en::scierc-sr-05",
+            "en::scierc-sr-01"
+          ]
+        },
+        {
+          "query_id": "q12",
+          "gold_chunk_id": "en::scierc-sr-05",
+          "top5_chunk_ids": [
+            "en::scierc-sr-05",
+            "en::scierc-sr-01",
+            "en::scierc-sr-02",
+            "en::scierc-sr-04",
+            "en::scierc-sr-03"
+          ]
+        },
+        {
+          "query_id": "q13",
+          "gold_chunk_id": "en::scierc-seg-01",
+          "top5_chunk_ids": [
+            "en::scierc-seg-01",
+            "en::scierc-seg-02",
+            "en::scierc-seg-03",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q14",
+          "gold_chunk_id": "en::scierc-seg-02",
+          "top5_chunk_ids": [
+            "en::scierc-seg-01",
+            "en::scierc-seg-03",
+            "en::scierc-seg-02",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q15",
+          "gold_chunk_id": "en::scierc-seg-03",
+          "top5_chunk_ids": [
+            "en::scierc-seg-01",
+            "en::scierc-seg-03",
+            "en::scierc-seg-02",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q16",
+          "gold_chunk_id": "en::scierc-seg-04",
+          "top5_chunk_ids": [
+            "en::scierc-seg-03",
+            "en::scierc-seg-02",
+            "en::scierc-seg-01",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q17",
+          "gold_chunk_id": "p-lora-2022::en_abstract",
+          "top5_chunk_ids": [
+            "p-lora-2022::method",
+            "p-lora-2022::problem",
+            "p-lora-2022::metrics",
+            "p-lora-2022::limitations",
+            "p-lora-2022::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q18",
+          "gold_chunk_id": "p-qlora-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-qlora-2023::method",
+            "p-qlora-2023::en_abstract",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::metrics"
+          ]
+        },
+        {
+          "query_id": "q19",
+          "gold_chunk_id": "p-vllm-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-vllm-2023::en_abstract",
+            "p-vllm-2023::method",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::problem",
+            "p-vllm-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q20",
+          "gold_chunk_id": "p-scierc-2018::en_abstract",
+          "top5_chunk_ids": [
+            "p-scierc-2018::en_abstract",
+            "p-scierc-2018::method",
+            "p-scierc-2018::limitations",
+            "p-scierc-2018::problem",
+            "p-scierc-2018::metrics"
+          ]
+        },
+        {
+          "query_id": "q21",
+          "gold_chunk_id": "p-paperqa2-2024::en_abstract",
+          "top5_chunk_ids": [
+            "scierc-distractor-183",
+            "p-paperqa2-2024::en_abstract",
+            "scierc-distractor-184",
+            "scierc-distractor-100",
+            "scierc-distractor-136"
+          ]
+        },
+        {
+          "query_id": "q22",
+          "gold_chunk_id": "p-patchtst-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::en_abstract",
+            "p-itransformer-2024::en_abstract",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::metrics",
+            "p-itransformer-2024::method"
+          ]
+        },
+        {
+          "query_id": "q23",
+          "gold_chunk_id": "p-itransformer-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::en_abstract",
+            "p-patchtst-2023::en_abstract",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::method"
+          ]
+        },
+        {
+          "query_id": "q24",
+          "gold_chunk_id": "p-xlstm-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::en_abstract",
+            "p-xlstm-2024::method",
+            "p-xlstm-2024::problem",
+            "p-xlstm-2024::limitations",
+            "scierc-distractor-196"
+          ]
+        },
+        {
+          "query_id": "q25",
+          "gold_chunk_id": "p-tvfemd-wu-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::en_abstract",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::problem",
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::metrics"
+          ]
+        },
+        {
+          "query_id": "q26",
+          "gold_chunk_id": "p-pca-jp2k-2007::en_abstract",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "scierc-distractor-178"
+          ]
+        },
+        {
+          "query_id": "q27",
+          "gold_chunk_id": "p-ccsds-2019::en_abstract",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::en_abstract",
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::method",
+            "p-ccsds-2019::limitations",
+            "p-ccsds-2019::metrics"
+          ]
+        },
+        {
+          "query_id": "q28",
+          "gold_chunk_id": "p-ctcsn-ref::en_abstract",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::en_abstract",
+            "p-ctcsn-ref::metrics",
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::method",
+            "p-ctcsn-ref::problem"
+          ]
+        },
+        {
+          "query_id": "q29",
+          "gold_chunk_id": "p-mwcnet-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::limitations"
+          ]
+        },
+        {
+          "query_id": "q30",
+          "gold_chunk_id": "p-lora-2022::limitations",
+          "top5_chunk_ids": [
+            "p-lora-2022::limitations",
+            "p-lora-2022::problem",
+            "p-lora-2022::method",
+            "p-lora-2022::metrics",
+            "p-qlora-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q31",
+          "gold_chunk_id": "p-tvfemd-wu-2026::limitations",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::metrics",
+            "p-tvfemd-wu-2026::problem",
+            "p-tvfemd-wu-2026::method",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q32",
+          "gold_chunk_id": "p-mwcnet-2026::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::limitations",
+            "p-pca-jp2k-2007::limitations",
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::method",
+            "p-qlora-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q33",
+          "gold_chunk_id": "p-mwcnet-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::problem",
+            "p-ctcsn-ref::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q34",
+          "gold_chunk_id": "p-mwcnet-2026::metrics",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::limitations"
+          ]
+        },
+        {
+          "query_id": "q35",
+          "gold_chunk_id": "p-tvfemd-wu-2026::metrics",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::metrics",
+            "p-tvfemd-wu-2026::problem",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q36",
+          "gold_chunk_id": "p-ccsds-2019::metrics",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::limitations",
+            "p-ccsds-2019::method",
+            "p-ccsds-2019::en_abstract",
+            "p-ccsds-2019::metrics"
+          ]
+        },
+        {
+          "query_id": "q37",
+          "gold_chunk_id": "p-pca-jp2k-2007::en_abstract",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method"
+          ]
+        },
+        {
+          "query_id": "q38",
+          "gold_chunk_id": "p-lora-2022::method",
+          "top5_chunk_ids": [
+            "p-lora-2022::method",
+            "p-lora-2022::problem",
+            "p-lora-2022::metrics",
+            "p-lora-2022::limitations",
+            "p-lora-2022::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q39",
+          "gold_chunk_id": "p-qlora-2023::metrics",
+          "top5_chunk_ids": [
+            "p-qlora-2023::metrics",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::en_abstract",
+            "p-qlora-2023::method"
+          ]
+        },
+        {
+          "query_id": "q40",
+          "gold_chunk_id": "p-scierc-2018::metrics",
+          "top5_chunk_ids": [
+            "p-scierc-2018::metrics",
+            "p-scierc-2018::method",
+            "p-scierc-2018::problem",
+            "p-scierc-2018::en_abstract",
+            "p-scierc-2018::limitations"
+          ]
+        },
+        {
+          "query_id": "q41",
+          "gold_chunk_id": "p-paperqa2-2024::metrics",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::metrics",
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::method",
+            "p-paperqa2-2024::limitations",
+            "p-paperqa2-2024::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q42",
+          "gold_chunk_id": "p-patchtst-2023::metrics",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::metrics",
+            "p-patchtst-2023::method",
+            "p-patchtst-2023::problem",
+            "p-patchtst-2023::limitations",
+            "p-patchtst-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q43",
+          "gold_chunk_id": "p-itransformer-2024::metrics",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::metrics",
+            "p-itransformer-2024::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q44",
+          "gold_chunk_id": "p-xlstm-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::en_abstract",
+            "p-xlstm-2024::method",
+            "p-xlstm-2024::problem",
+            "p-xlstm-2024::limitations",
+            "p-xlstm-2024::metrics"
+          ]
+        },
+        {
+          "query_id": "q45",
+          "gold_chunk_id": "p-mwcnet-2026::method",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::problem"
+          ]
+        },
+        {
+          "query_id": "q46",
+          "gold_chunk_id": "p-vllm-2023::limitations",
+          "top5_chunk_ids": [
+            "p-vllm-2023::limitations",
+            "p-vllm-2023::problem",
+            "p-vllm-2023::method",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q47",
+          "gold_chunk_id": "p-lora-2022::metrics",
+          "top5_chunk_ids": [
+            "p-lora-2022::metrics",
+            "p-lora-2022::problem",
+            "p-lora-2022::limitations",
+            "p-lora-2022::method",
+            "p-lora-2022::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q48",
+          "gold_chunk_id": "p-ctcsn-ref::metrics",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::problem",
+            "p-ctcsn-ref::method"
+          ]
+        },
+        {
+          "query_id": "q49",
+          "gold_chunk_id": "p-patchtst-2023::limitations",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::limitations",
+            "p-patchtst-2023::problem",
+            "p-patchtst-2023::method",
+            "p-patchtst-2023::metrics",
+            "p-patchtst-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q50",
+          "gold_chunk_id": "p-patchtst-2023::method",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::method",
+            "p-patchtst-2023::problem",
+            "p-patchtst-2023::limitations",
+            "p-patchtst-2023::metrics",
+            "p-patchtst-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q51",
+          "gold_chunk_id": "p-itransformer-2024::limitations",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::metrics",
+            "p-itransformer-2024::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q52",
+          "gold_chunk_id": "p-itransformer-2024::method",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::metrics",
+            "p-itransformer-2024::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q53",
+          "gold_chunk_id": "p-qlora-2023::limitations",
+          "top5_chunk_ids": [
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::method",
+            "p-qlora-2023::metrics",
+            "p-lora-2022::limitations"
+          ]
+        },
+        {
+          "query_id": "q54",
+          "gold_chunk_id": "p-qlora-2023::method",
+          "top5_chunk_ids": [
+            "p-qlora-2023::method",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::metrics",
+            "p-qlora-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q55",
+          "gold_chunk_id": "p-vllm-2023::limitations",
+          "top5_chunk_ids": [
+            "p-vllm-2023::limitations",
+            "p-vllm-2023::problem",
+            "p-vllm-2023::method",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q56",
+          "gold_chunk_id": "p-vllm-2023::problem",
+          "top5_chunk_ids": [
+            "p-vllm-2023::problem",
+            "p-vllm-2023::limitations",
+            "p-vllm-2023::method",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q57",
+          "gold_chunk_id": "p-paperqa2-2024::limitations",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::limitations",
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::method",
+            "p-paperqa2-2024::metrics",
+            "p-paperqa2-2024::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q58",
+          "gold_chunk_id": "p-paperqa2-2024::problem",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::method",
+            "p-paperqa2-2024::limitations",
+            "p-paperqa2-2024::metrics",
+            "p-paperqa2-2024::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q59",
+          "gold_chunk_id": "p-scierc-2018::limitations",
+          "top5_chunk_ids": [
+            "p-scierc-2018::limitations",
+            "p-scierc-2018::method",
+            "p-scierc-2018::problem",
+            "p-scierc-2018::metrics",
+            "p-scierc-2018::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q60",
+          "gold_chunk_id": "p-mwcnet-2026::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::limitations",
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::limitations"
+          ]
+        },
+        {
+          "query_id": "q61",
+          "gold_chunk_id": "p-tvfemd-wu-2026::limitations",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::problem",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::metrics",
+            "p-tvfemd-wu-2026::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q62",
+          "gold_chunk_id": "p-xlstm-2024::limitations",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::limitations",
+            "p-xlstm-2024::problem",
+            "p-xlstm-2024::metrics",
+            "p-xlstm-2024::method",
+            "p-tvfemd-wu-2026::limitations"
+          ]
+        },
+        {
+          "query_id": "q63",
+          "gold_chunk_id": "p-ccsds-2019::limitations",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::limitations",
+            "p-ccsds-2019::method",
+            "p-ccsds-2019::metrics",
+            "p-ccsds-2019::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q64",
+          "gold_chunk_id": "p-pca-jp2k-2007::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::limitations",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::metrics",
+            "p-pca-jp2k-2007::limitations"
+          ]
+        }
+      ],
+      "label": "2. Dense Vector Only"
+    },
+    {
+      "mode": "hybrid_rrf",
+      "num_queries": 64,
+      "corpus_chunks": 288,
+      "paper_hit_at_1": 82.81,
+      "recall_at_1": 76.56,
+      "recall_at_3": 90.62,
+      "recall_at_5": 93.75,
+      "mrr_at_5": 83.78,
+      "ndcg_at_5": 78.91,
+      "avg_latency_ms": 9.97,
+      "by_category": {
+        "cross_lingual": {
+          "count": 16,
+          "recall_at_1": 56.25,
+          "recall_at_5": 81.25,
+          "mrr_at_5": 65.83
+        },
+        "synonym_paraphrase": {
+          "count": 16,
+          "recall_at_1": 81.25,
+          "recall_at_5": 93.75,
+          "mrr_at_5": 87.5
+        },
+        "exact_acronym_metric": {
+          "count": 16,
+          "recall_at_1": 75.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 84.9
+        },
+        "section_disambiguation": {
+          "count": 16,
+          "recall_at_1": 93.75,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 96.88
+        }
+      },
+      "backends": {
+        "sparse": "Okapi-BM25 (k1=1.5, b=0.75)",
+        "dense": "Local-Subword-LSA (dim=96, Cross-Lingual Concept Space)",
+        "fusion": "RRF (k=60)",
+        "reranker": "disabled"
+      },
+      "rankings": [
+        {
+          "query_id": "q01",
+          "gold_chunk_id": "scierc-distractor-001",
+          "top5_chunk_ids": [
+            "scierc-distractor-001",
+            "scierc-distractor-004",
+            "scierc-distractor-003",
+            "scierc-distractor-002",
+            "scierc-distractor-006"
+          ]
+        },
+        {
+          "query_id": "q02",
+          "gold_chunk_id": "en::scierc-vt-01",
+          "top5_chunk_ids": [
+            "en::scierc-vt-04",
+            "en::scierc-vt-01",
+            "en::scierc-vt-02",
+            "scierc-distractor-011",
+            "en::scierc-vt-05"
+          ]
+        },
+        {
+          "query_id": "q03",
+          "gold_chunk_id": "en::scierc-vt-03",
+          "top5_chunk_ids": [
+            "en::scierc-vt-03",
+            "en::scierc-vt-06",
+            "en::scierc-vt-07",
+            "en::scierc-vt-02",
+            "en::scierc-vt-01"
+          ]
+        },
+        {
+          "query_id": "q04",
+          "gold_chunk_id": "en::scierc-vt-04",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::method",
+            "p-vllm-2023::method",
+            "p-tvfemd-wu-2026::problem",
+            "p-vllm-2023::problem"
+          ]
+        },
+        {
+          "query_id": "q05",
+          "gold_chunk_id": "en::scierc-vt-05",
+          "top5_chunk_ids": [
+            "en::scierc-vt-05",
+            "en::scierc-vt-06",
+            "en::scierc-vt-04",
+            "en::scierc-vt-07",
+            "en::scierc-vt-03"
+          ]
+        },
+        {
+          "query_id": "q06",
+          "gold_chunk_id": "en::scierc-mt-01",
+          "top5_chunk_ids": [
+            "en::scierc-mt-01",
+            "en::scierc-mt-02",
+            "en::scierc-mt-03",
+            "scierc-distractor-161",
+            "en::scierc-mt-04"
+          ]
+        },
+        {
+          "query_id": "q07",
+          "gold_chunk_id": "en::scierc-mt-04",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::limitations",
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::problem"
+          ]
+        },
+        {
+          "query_id": "q08",
+          "gold_chunk_id": "en::scierc-mt-05",
+          "top5_chunk_ids": [
+            "en::scierc-mt-05",
+            "en::scierc-mt-04",
+            "en::scierc-mt-06",
+            "p-itransformer-2024::method",
+            "en::scierc-mt-01"
+          ]
+        },
+        {
+          "query_id": "q09",
+          "gold_chunk_id": "en::scierc-sr-01",
+          "top5_chunk_ids": [
+            "en::scierc-sr-01",
+            "en::scierc-sr-05",
+            "en::scierc-sr-02",
+            "en::scierc-sr-03",
+            "en::scierc-sr-04"
+          ]
+        },
+        {
+          "query_id": "q10",
+          "gold_chunk_id": "en::scierc-sr-02",
+          "top5_chunk_ids": [
+            "p-lora-2022::problem",
+            "p-qlora-2023::problem",
+            "p-lora-2022::metrics",
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::metrics"
+          ]
+        },
+        {
+          "query_id": "q11",
+          "gold_chunk_id": "en::scierc-sr-04",
+          "top5_chunk_ids": [
+            "en::scierc-sr-04",
+            "en::scierc-sr-02",
+            "en::scierc-sr-03",
+            "en::scierc-sr-05",
+            "en::scierc-sr-01"
+          ]
+        },
+        {
+          "query_id": "q12",
+          "gold_chunk_id": "en::scierc-sr-05",
+          "top5_chunk_ids": [
+            "en::scierc-sr-05",
+            "en::scierc-sr-01",
+            "en::scierc-sr-02",
+            "en::scierc-sr-04",
+            "en::scierc-sr-03"
+          ]
+        },
+        {
+          "query_id": "q13",
+          "gold_chunk_id": "en::scierc-seg-01",
+          "top5_chunk_ids": [
+            "en::scierc-seg-01",
+            "en::scierc-seg-02",
+            "en::scierc-seg-03",
+            "en::scierc-seg-05",
+            "p-mwcnet-2026::problem"
+          ]
+        },
+        {
+          "query_id": "q14",
+          "gold_chunk_id": "en::scierc-seg-02",
+          "top5_chunk_ids": [
+            "en::scierc-seg-01",
+            "en::scierc-seg-03",
+            "en::scierc-seg-02",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q15",
+          "gold_chunk_id": "en::scierc-seg-03",
+          "top5_chunk_ids": [
+            "en::scierc-seg-01",
+            "en::scierc-seg-03",
+            "en::scierc-seg-02",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q16",
+          "gold_chunk_id": "en::scierc-seg-04",
+          "top5_chunk_ids": [
+            "en::scierc-seg-03",
+            "en::scierc-seg-02",
+            "en::scierc-seg-01",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q17",
+          "gold_chunk_id": "p-lora-2022::en_abstract",
+          "top5_chunk_ids": [
+            "p-lora-2022::method",
+            "p-lora-2022::en_abstract",
+            "p-lora-2022::problem",
+            "scierc-distractor-074",
+            "p-qlora-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q18",
+          "gold_chunk_id": "p-qlora-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-qlora-2023::en_abstract",
+            "p-qlora-2023::method",
+            "scierc-distractor-011",
+            "scierc-distractor-054",
+            "p-qlora-2023::metrics"
+          ]
+        },
+        {
+          "query_id": "q19",
+          "gold_chunk_id": "p-vllm-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-vllm-2023::en_abstract",
+            "p-vllm-2023::metrics",
+            "p-xlstm-2024::en_abstract",
+            "p-vllm-2023::method",
+            "p-vllm-2023::problem"
+          ]
+        },
+        {
+          "query_id": "q20",
+          "gold_chunk_id": "p-scierc-2018::en_abstract",
+          "top5_chunk_ids": [
+            "p-scierc-2018::en_abstract",
+            "p-scierc-2018::method",
+            "p-scierc-2018::problem",
+            "en::scierc-seg-05",
+            "scierc-distractor-196"
+          ]
+        },
+        {
+          "query_id": "q21",
+          "gold_chunk_id": "p-paperqa2-2024::en_abstract",
+          "top5_chunk_ids": [
+            "scierc-distractor-183",
+            "scierc-distractor-017",
+            "scierc-distractor-100",
+            "scierc-distractor-184",
+            "scierc-distractor-136"
+          ]
+        },
+        {
+          "query_id": "q22",
+          "gold_chunk_id": "p-patchtst-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::en_abstract",
+            "p-itransformer-2024::method",
+            "p-patchtst-2023::method",
+            "p-itransformer-2024::en_abstract",
+            "p-xlstm-2024::metrics"
+          ]
+        },
+        {
+          "query_id": "q23",
+          "gold_chunk_id": "p-itransformer-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::en_abstract",
+            "p-itransformer-2024::en_abstract",
+            "p-itransformer-2024::method",
+            "scierc-distractor-118",
+            "scierc-distractor-175"
+          ]
+        },
+        {
+          "query_id": "q24",
+          "gold_chunk_id": "p-xlstm-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::en_abstract",
+            "p-xlstm-2024::method",
+            "scierc-distractor-196",
+            "scierc-distractor-073",
+            "p-xlstm-2024::problem"
+          ]
+        },
+        {
+          "query_id": "q25",
+          "gold_chunk_id": "p-tvfemd-wu-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::en_abstract",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::problem",
+            "scierc-distractor-196",
+            "p-tvfemd-wu-2026::metrics"
+          ]
+        },
+        {
+          "query_id": "q26",
+          "gold_chunk_id": "p-pca-jp2k-2007::en_abstract",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "scierc-distractor-178",
+            "p-ctcsn-ref::en_abstract",
+            "p-ccsds-2019::method"
+          ]
+        },
+        {
+          "query_id": "q27",
+          "gold_chunk_id": "p-ccsds-2019::en_abstract",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::en_abstract",
+            "p-ccsds-2019::method",
+            "scierc-distractor-168",
+            "p-ccsds-2019::problem",
+            "p-pca-jp2k-2007::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q28",
+          "gold_chunk_id": "p-ctcsn-ref::en_abstract",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::en_abstract",
+            "p-ctcsn-ref::metrics",
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::method",
+            "p-ctcsn-ref::problem"
+          ]
+        },
+        {
+          "query_id": "q29",
+          "gold_chunk_id": "p-mwcnet-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method",
+            "p-ctcsn-ref::en_abstract",
+            "p-pca-jp2k-2007::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q30",
+          "gold_chunk_id": "p-lora-2022::limitations",
+          "top5_chunk_ids": [
+            "p-lora-2022::limitations",
+            "p-lora-2022::problem",
+            "p-lora-2022::method",
+            "p-qlora-2023::limitations",
+            "p-lora-2022::metrics"
+          ]
+        },
+        {
+          "query_id": "q31",
+          "gold_chunk_id": "p-tvfemd-wu-2026::limitations",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::metrics",
+            "p-tvfemd-wu-2026::problem",
+            "p-patchtst-2023::metrics",
+            "p-tvfemd-wu-2026::method"
+          ]
+        },
+        {
+          "query_id": "q32",
+          "gold_chunk_id": "p-mwcnet-2026::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::limitations",
+            "p-qlora-2023::limitations",
+            "p-lora-2022::limitations",
+            "p-pca-jp2k-2007::problem",
+            "p-pca-jp2k-2007::method"
+          ]
+        },
+        {
+          "query_id": "q33",
+          "gold_chunk_id": "p-mwcnet-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "scierc-distractor-057"
+          ]
+        },
+        {
+          "query_id": "q34",
+          "gold_chunk_id": "p-mwcnet-2026::metrics",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::metrics",
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::problem"
+          ]
+        },
+        {
+          "query_id": "q35",
+          "gold_chunk_id": "p-tvfemd-wu-2026::metrics",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::metrics",
+            "p-xlstm-2024::limitations",
+            "p-qlora-2023::metrics",
+            "p-patchtst-2023::metrics",
+            "p-lora-2022::limitations"
+          ]
+        },
+        {
+          "query_id": "q36",
+          "gold_chunk_id": "p-ccsds-2019::metrics",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::metrics",
+            "p-ccsds-2019::en_abstract",
+            "p-ccsds-2019::limitations",
+            "p-ccsds-2019::method"
+          ]
+        },
+        {
+          "query_id": "q37",
+          "gold_chunk_id": "p-pca-jp2k-2007::en_abstract",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-pca-jp2k-2007::method",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::metrics"
+          ]
+        },
+        {
+          "query_id": "q38",
+          "gold_chunk_id": "p-lora-2022::method",
+          "top5_chunk_ids": [
+            "p-lora-2022::method",
+            "scierc-distractor-074",
+            "scierc-distractor-073",
+            "scierc-distractor-070",
+            "p-lora-2022::limitations"
+          ]
+        },
+        {
+          "query_id": "q39",
+          "gold_chunk_id": "p-qlora-2023::metrics",
+          "top5_chunk_ids": [
+            "p-qlora-2023::metrics",
+            "p-qlora-2023::en_abstract",
+            "p-qlora-2023::problem",
+            "p-ctcsn-ref::en_abstract",
+            "p-qlora-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q40",
+          "gold_chunk_id": "p-scierc-2018::metrics",
+          "top5_chunk_ids": [
+            "p-scierc-2018::metrics",
+            "p-scierc-2018::en_abstract",
+            "p-scierc-2018::method",
+            "scierc-distractor-110",
+            "scierc-distractor-191"
+          ]
+        },
+        {
+          "query_id": "q41",
+          "gold_chunk_id": "p-paperqa2-2024::metrics",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::metrics",
+            "p-paperqa2-2024::method",
+            "p-paperqa2-2024::en_abstract",
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::limitations"
+          ]
+        },
+        {
+          "query_id": "q42",
+          "gold_chunk_id": "p-patchtst-2023::metrics",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::metrics",
+            "p-patchtst-2023::method",
+            "p-xlstm-2024::en_abstract",
+            "p-patchtst-2023::problem",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q43",
+          "gold_chunk_id": "p-itransformer-2024::metrics",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::en_abstract",
+            "p-itransformer-2024::metrics",
+            "p-itransformer-2024::problem",
+            "scierc-distractor-178"
+          ]
+        },
+        {
+          "query_id": "q44",
+          "gold_chunk_id": "p-xlstm-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::en_abstract",
+            "p-xlstm-2024::method",
+            "scierc-distractor-123",
+            "scierc-distractor-015",
+            "scierc-distractor-016"
+          ]
+        },
+        {
+          "query_id": "q45",
+          "gold_chunk_id": "p-mwcnet-2026::method",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method",
+            "p-ctcsn-ref::metrics"
+          ]
+        },
+        {
+          "query_id": "q46",
+          "gold_chunk_id": "p-vllm-2023::limitations",
+          "top5_chunk_ids": [
+            "p-vllm-2023::limitations",
+            "p-vllm-2023::problem",
+            "p-vllm-2023::method",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q47",
+          "gold_chunk_id": "p-lora-2022::metrics",
+          "top5_chunk_ids": [
+            "p-lora-2022::metrics",
+            "p-lora-2022::problem",
+            "p-lora-2022::limitations",
+            "p-lora-2022::method",
+            "p-lora-2022::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q48",
+          "gold_chunk_id": "p-ctcsn-ref::metrics",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method"
+          ]
+        },
+        {
+          "query_id": "q49",
+          "gold_chunk_id": "p-patchtst-2023::limitations",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::limitations",
+            "p-patchtst-2023::method",
+            "p-itransformer-2024::limitations",
+            "p-patchtst-2023::problem",
+            "p-patchtst-2023::metrics"
+          ]
+        },
+        {
+          "query_id": "q50",
+          "gold_chunk_id": "p-patchtst-2023::method",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::method",
+            "p-patchtst-2023::problem",
+            "p-vllm-2023::method",
+            "p-patchtst-2023::metrics",
+            "p-xlstm-2024::problem"
+          ]
+        },
+        {
+          "query_id": "q51",
+          "gold_chunk_id": "p-itransformer-2024::limitations",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::metrics",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q52",
+          "gold_chunk_id": "p-itransformer-2024::method",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::metrics",
+            "p-patchtst-2023::method"
+          ]
+        },
+        {
+          "query_id": "q53",
+          "gold_chunk_id": "p-qlora-2023::limitations",
+          "top5_chunk_ids": [
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::method",
+            "p-lora-2022::method",
+            "p-lora-2022::problem"
+          ]
+        },
+        {
+          "query_id": "q54",
+          "gold_chunk_id": "p-qlora-2023::method",
+          "top5_chunk_ids": [
+            "p-qlora-2023::method",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::metrics",
+            "p-qlora-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q55",
+          "gold_chunk_id": "p-vllm-2023::limitations",
+          "top5_chunk_ids": [
+            "p-vllm-2023::limitations",
+            "p-vllm-2023::problem",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::method",
+            "p-lora-2022::limitations"
+          ]
+        },
+        {
+          "query_id": "q56",
+          "gold_chunk_id": "p-vllm-2023::problem",
+          "top5_chunk_ids": [
+            "p-vllm-2023::problem",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::method",
+            "p-vllm-2023::limitations",
+            "p-lora-2022::problem"
+          ]
+        },
+        {
+          "query_id": "q57",
+          "gold_chunk_id": "p-paperqa2-2024::limitations",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::limitations",
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::method",
+            "p-lora-2022::problem",
+            "p-paperqa2-2024::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q58",
+          "gold_chunk_id": "p-paperqa2-2024::problem",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::en_abstract",
+            "p-paperqa2-2024::limitations",
+            "p-paperqa2-2024::method",
+            "p-paperqa2-2024::metrics"
+          ]
+        },
+        {
+          "query_id": "q59",
+          "gold_chunk_id": "p-scierc-2018::limitations",
+          "top5_chunk_ids": [
+            "p-scierc-2018::limitations",
+            "p-scierc-2018::problem",
+            "p-scierc-2018::method",
+            "p-scierc-2018::metrics",
+            "p-xlstm-2024::limitations"
+          ]
+        },
+        {
+          "query_id": "q60",
+          "gold_chunk_id": "p-mwcnet-2026::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::limitations",
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method",
+            "p-ccsds-2019::metrics"
+          ]
+        },
+        {
+          "query_id": "q61",
+          "gold_chunk_id": "p-tvfemd-wu-2026::limitations",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::problem",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::metrics",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q62",
+          "gold_chunk_id": "p-xlstm-2024::limitations",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::limitations",
+            "p-xlstm-2024::problem",
+            "p-tvfemd-wu-2026::problem",
+            "p-xlstm-2024::metrics",
+            "p-tvfemd-wu-2026::metrics"
+          ]
+        },
+        {
+          "query_id": "q63",
+          "gold_chunk_id": "p-ccsds-2019::limitations",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::limitations",
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::metrics",
+            "p-ccsds-2019::method",
+            "p-ccsds-2019::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q64",
+          "gold_chunk_id": "p-pca-jp2k-2007::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::problem",
+            "p-pca-jp2k-2007::limitations",
+            "p-mwcnet-2026::limitations",
+            "p-pca-jp2k-2007::metrics",
+            "p-mwcnet-2026::metrics"
+          ]
+        }
+      ],
+      "label": "3. Hybrid BM25 + Dense (RRF k=60)"
+    },
+    {
+      "mode": "hybrid_rerank",
+      "num_queries": 64,
+      "corpus_chunks": 288,
+      "paper_hit_at_1": 84.38,
+      "recall_at_1": 78.12,
+      "recall_at_3": 90.62,
+      "recall_at_5": 92.19,
+      "mrr_at_5": 83.98,
+      "ndcg_at_5": 78.9,
+      "avg_latency_ms": 11.3,
+      "by_category": {
+        "cross_lingual": {
+          "count": 16,
+          "recall_at_1": 56.25,
+          "recall_at_5": 75.0,
+          "mrr_at_5": 64.58
+        },
+        "synonym_paraphrase": {
+          "count": 16,
+          "recall_at_1": 81.25,
+          "recall_at_5": 93.75,
+          "mrr_at_5": 87.5
+        },
+        "exact_acronym_metric": {
+          "count": 16,
+          "recall_at_1": 75.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 83.85
+        },
+        "section_disambiguation": {
+          "count": 16,
+          "recall_at_1": 100.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 100.0
+        }
+      },
+      "backends": {
+        "sparse": "Okapi-BM25 (k1=1.5, b=0.75)",
+        "dense": "Local-Subword-LSA (dim=96, Cross-Lingual Concept Space)",
+        "fusion": "RRF (k=60)",
+        "reranker": "CrossInteraction-Reranker (Proximity + Discourse Intent)"
+      },
+      "rankings": [
+        {
+          "query_id": "q01",
+          "gold_chunk_id": "scierc-distractor-001",
+          "top5_chunk_ids": [
+            "scierc-distractor-001",
+            "scierc-distractor-004",
+            "scierc-distractor-003",
+            "scierc-distractor-002",
+            "scierc-distractor-006"
+          ]
+        },
+        {
+          "query_id": "q02",
+          "gold_chunk_id": "en::scierc-vt-01",
+          "top5_chunk_ids": [
+            "en::scierc-vt-01",
+            "en::scierc-vt-04",
+            "en::scierc-vt-02",
+            "scierc-distractor-011",
+            "en::scierc-vt-05"
+          ]
+        },
+        {
+          "query_id": "q03",
+          "gold_chunk_id": "en::scierc-vt-03",
+          "top5_chunk_ids": [
+            "en::scierc-vt-03",
+            "en::scierc-vt-06",
+            "en::scierc-vt-02",
+            "en::scierc-vt-07",
+            "en::scierc-vt-01"
+          ]
+        },
+        {
+          "query_id": "q04",
+          "gold_chunk_id": "en::scierc-vt-04",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::metrics",
+            "p-patchtst-2023::limitations",
+            "p-vllm-2023::method"
+          ]
+        },
+        {
+          "query_id": "q05",
+          "gold_chunk_id": "en::scierc-vt-05",
+          "top5_chunk_ids": [
+            "en::scierc-vt-05",
+            "en::scierc-vt-06",
+            "en::scierc-vt-04",
+            "en::scierc-vt-07",
+            "en::scierc-vt-03"
+          ]
+        },
+        {
+          "query_id": "q06",
+          "gold_chunk_id": "en::scierc-mt-01",
+          "top5_chunk_ids": [
+            "en::scierc-mt-01",
+            "en::scierc-mt-02",
+            "scierc-distractor-161",
+            "en::scierc-mt-03",
+            "scierc-distractor-160"
+          ]
+        },
+        {
+          "query_id": "q07",
+          "gold_chunk_id": "en::scierc-mt-04",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::limitations",
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::problem"
+          ]
+        },
+        {
+          "query_id": "q08",
+          "gold_chunk_id": "en::scierc-mt-05",
+          "top5_chunk_ids": [
+            "en::scierc-mt-05",
+            "en::scierc-mt-04",
+            "en::scierc-mt-06",
+            "scierc-distractor-045",
+            "p-itransformer-2024::method"
+          ]
+        },
+        {
+          "query_id": "q09",
+          "gold_chunk_id": "en::scierc-sr-01",
+          "top5_chunk_ids": [
+            "en::scierc-sr-01",
+            "en::scierc-sr-05",
+            "en::scierc-sr-02",
+            "en::scierc-sr-03",
+            "en::scierc-sr-04"
+          ]
+        },
+        {
+          "query_id": "q10",
+          "gold_chunk_id": "en::scierc-sr-02",
+          "top5_chunk_ids": [
+            "p-lora-2022::problem",
+            "p-qlora-2023::problem",
+            "p-lora-2022::metrics",
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::metrics"
+          ]
+        },
+        {
+          "query_id": "q11",
+          "gold_chunk_id": "en::scierc-sr-04",
+          "top5_chunk_ids": [
+            "en::scierc-sr-02",
+            "en::scierc-sr-04",
+            "en::scierc-sr-05",
+            "en::scierc-sr-03",
+            "en::scierc-sr-01"
+          ]
+        },
+        {
+          "query_id": "q12",
+          "gold_chunk_id": "en::scierc-sr-05",
+          "top5_chunk_ids": [
+            "en::scierc-sr-05",
+            "en::scierc-sr-01",
+            "en::scierc-sr-02",
+            "en::scierc-sr-04",
+            "en::scierc-sr-03"
+          ]
+        },
+        {
+          "query_id": "q13",
+          "gold_chunk_id": "en::scierc-seg-01",
+          "top5_chunk_ids": [
+            "en::scierc-seg-01",
+            "en::scierc-seg-02",
+            "en::scierc-seg-03",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q14",
+          "gold_chunk_id": "en::scierc-seg-02",
+          "top5_chunk_ids": [
+            "en::scierc-seg-01",
+            "en::scierc-seg-03",
+            "en::scierc-seg-02",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q15",
+          "gold_chunk_id": "en::scierc-seg-03",
+          "top5_chunk_ids": [
+            "en::scierc-seg-01",
+            "en::scierc-seg-03",
+            "en::scierc-seg-02",
+            "en::scierc-seg-05",
+            "en::scierc-seg-04"
+          ]
+        },
+        {
+          "query_id": "q16",
+          "gold_chunk_id": "en::scierc-seg-04",
+          "top5_chunk_ids": [
+            "en::scierc-seg-02",
+            "en::scierc-seg-03",
+            "p-ctcsn-ref::en_abstract",
+            "en::scierc-seg-01",
+            "en::scierc-seg-05"
+          ]
+        },
+        {
+          "query_id": "q17",
+          "gold_chunk_id": "p-lora-2022::en_abstract",
+          "top5_chunk_ids": [
+            "p-lora-2022::method",
+            "p-lora-2022::en_abstract",
+            "p-qlora-2023::en_abstract",
+            "p-lora-2022::problem",
+            "scierc-distractor-074"
+          ]
+        },
+        {
+          "query_id": "q18",
+          "gold_chunk_id": "p-qlora-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-qlora-2023::en_abstract",
+            "p-qlora-2023::method",
+            "scierc-distractor-011",
+            "scierc-distractor-054",
+            "p-qlora-2023::metrics"
+          ]
+        },
+        {
+          "query_id": "q19",
+          "gold_chunk_id": "p-vllm-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-vllm-2023::en_abstract",
+            "p-vllm-2023::metrics",
+            "p-xlstm-2024::en_abstract",
+            "p-vllm-2023::method",
+            "p-vllm-2023::problem"
+          ]
+        },
+        {
+          "query_id": "q20",
+          "gold_chunk_id": "p-scierc-2018::en_abstract",
+          "top5_chunk_ids": [
+            "p-scierc-2018::en_abstract",
+            "p-scierc-2018::method",
+            "p-scierc-2018::problem",
+            "en::scierc-seg-05",
+            "p-scierc-2018::metrics"
+          ]
+        },
+        {
+          "query_id": "q21",
+          "gold_chunk_id": "p-paperqa2-2024::en_abstract",
+          "top5_chunk_ids": [
+            "scierc-distractor-183",
+            "scierc-distractor-017",
+            "scierc-distractor-100",
+            "scierc-distractor-184",
+            "scierc-distractor-136"
+          ]
+        },
+        {
+          "query_id": "q22",
+          "gold_chunk_id": "p-patchtst-2023::en_abstract",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::en_abstract",
+            "p-patchtst-2023::method",
+            "p-itransformer-2024::method",
+            "p-xlstm-2024::metrics",
+            "p-itransformer-2024::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q23",
+          "gold_chunk_id": "p-itransformer-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::en_abstract",
+            "p-itransformer-2024::en_abstract",
+            "p-itransformer-2024::method",
+            "scierc-distractor-118",
+            "scierc-distractor-175"
+          ]
+        },
+        {
+          "query_id": "q24",
+          "gold_chunk_id": "p-xlstm-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::en_abstract",
+            "p-xlstm-2024::method",
+            "scierc-distractor-196",
+            "scierc-distractor-073",
+            "p-xlstm-2024::problem"
+          ]
+        },
+        {
+          "query_id": "q25",
+          "gold_chunk_id": "p-tvfemd-wu-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::en_abstract",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::problem",
+            "scierc-distractor-196",
+            "p-tvfemd-wu-2026::metrics"
+          ]
+        },
+        {
+          "query_id": "q26",
+          "gold_chunk_id": "p-pca-jp2k-2007::en_abstract",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "scierc-distractor-178",
+            "p-pca-jp2k-2007::method",
+            "p-ccsds-2019::method"
+          ]
+        },
+        {
+          "query_id": "q27",
+          "gold_chunk_id": "p-ccsds-2019::en_abstract",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::en_abstract",
+            "p-ccsds-2019::method",
+            "scierc-distractor-168",
+            "p-ccsds-2019::problem",
+            "p-pca-jp2k-2007::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q28",
+          "gold_chunk_id": "p-ctcsn-ref::en_abstract",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::en_abstract",
+            "p-ctcsn-ref::metrics",
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::method"
+          ]
+        },
+        {
+          "query_id": "q29",
+          "gold_chunk_id": "p-mwcnet-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method",
+            "p-ctcsn-ref::en_abstract",
+            "p-ctcsn-ref::metrics"
+          ]
+        },
+        {
+          "query_id": "q30",
+          "gold_chunk_id": "p-lora-2022::limitations",
+          "top5_chunk_ids": [
+            "p-lora-2022::limitations",
+            "p-lora-2022::problem",
+            "p-lora-2022::method",
+            "p-qlora-2023::limitations",
+            "p-lora-2022::metrics"
+          ]
+        },
+        {
+          "query_id": "q31",
+          "gold_chunk_id": "p-tvfemd-wu-2026::limitations",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::metrics",
+            "p-tvfemd-wu-2026::problem",
+            "p-patchtst-2023::metrics",
+            "p-tvfemd-wu-2026::method"
+          ]
+        },
+        {
+          "query_id": "q32",
+          "gold_chunk_id": "p-mwcnet-2026::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::limitations",
+            "p-qlora-2023::limitations",
+            "p-lora-2022::limitations",
+            "p-pca-jp2k-2007::problem",
+            "p-mwcnet-2026::problem"
+          ]
+        },
+        {
+          "query_id": "q33",
+          "gold_chunk_id": "p-mwcnet-2026::en_abstract",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::metrics",
+            "p-mwcnet-2026::en_abstract",
+            "p-pca-jp2k-2007::metrics",
+            "p-ctcsn-ref::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q34",
+          "gold_chunk_id": "p-mwcnet-2026::metrics",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::metrics",
+            "p-mwcnet-2026::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::method"
+          ]
+        },
+        {
+          "query_id": "q35",
+          "gold_chunk_id": "p-tvfemd-wu-2026::metrics",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::metrics",
+            "p-patchtst-2023::metrics",
+            "p-qlora-2023::metrics",
+            "p-xlstm-2024::limitations",
+            "p-lora-2022::limitations"
+          ]
+        },
+        {
+          "query_id": "q36",
+          "gold_chunk_id": "p-ccsds-2019::metrics",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::metrics",
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::en_abstract",
+            "p-ccsds-2019::limitations",
+            "p-ccsds-2019::method"
+          ]
+        },
+        {
+          "query_id": "q37",
+          "gold_chunk_id": "p-pca-jp2k-2007::en_abstract",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::en_abstract",
+            "p-mwcnet-2026::en_abstract",
+            "p-pca-jp2k-2007::method",
+            "p-mwcnet-2026::method",
+            "p-patchtst-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q38",
+          "gold_chunk_id": "p-lora-2022::method",
+          "top5_chunk_ids": [
+            "p-lora-2022::method",
+            "scierc-distractor-074",
+            "scierc-distractor-073",
+            "p-qlora-2023::en_abstract",
+            "scierc-distractor-070"
+          ]
+        },
+        {
+          "query_id": "q39",
+          "gold_chunk_id": "p-qlora-2023::metrics",
+          "top5_chunk_ids": [
+            "p-qlora-2023::metrics",
+            "p-qlora-2023::en_abstract",
+            "p-ctcsn-ref::en_abstract",
+            "p-xlstm-2024::metrics",
+            "p-qlora-2023::problem"
+          ]
+        },
+        {
+          "query_id": "q40",
+          "gold_chunk_id": "p-scierc-2018::metrics",
+          "top5_chunk_ids": [
+            "p-scierc-2018::metrics",
+            "p-scierc-2018::en_abstract",
+            "scierc-distractor-110",
+            "p-scierc-2018::method",
+            "scierc-distractor-191"
+          ]
+        },
+        {
+          "query_id": "q41",
+          "gold_chunk_id": "p-paperqa2-2024::metrics",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::metrics",
+            "p-paperqa2-2024::method",
+            "p-paperqa2-2024::en_abstract",
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::limitations"
+          ]
+        },
+        {
+          "query_id": "q42",
+          "gold_chunk_id": "p-patchtst-2023::metrics",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::metrics",
+            "p-patchtst-2023::method",
+            "p-xlstm-2024::en_abstract",
+            "p-patchtst-2023::problem",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q43",
+          "gold_chunk_id": "p-itransformer-2024::metrics",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::en_abstract",
+            "p-itransformer-2024::metrics",
+            "p-patchtst-2023::en_abstract",
+            "p-itransformer-2024::problem"
+          ]
+        },
+        {
+          "query_id": "q44",
+          "gold_chunk_id": "p-xlstm-2024::en_abstract",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::en_abstract",
+            "p-xlstm-2024::method",
+            "scierc-distractor-123",
+            "scierc-distractor-015",
+            "scierc-distractor-016"
+          ]
+        },
+        {
+          "query_id": "q45",
+          "gold_chunk_id": "p-mwcnet-2026::method",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::en_abstract",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::method",
+            "p-ctcsn-ref::metrics"
+          ]
+        },
+        {
+          "query_id": "q46",
+          "gold_chunk_id": "p-vllm-2023::limitations",
+          "top5_chunk_ids": [
+            "p-vllm-2023::limitations",
+            "p-vllm-2023::problem",
+            "p-vllm-2023::method",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q47",
+          "gold_chunk_id": "p-lora-2022::metrics",
+          "top5_chunk_ids": [
+            "p-lora-2022::metrics",
+            "p-lora-2022::limitations",
+            "p-lora-2022::problem",
+            "p-qlora-2023::metrics",
+            "p-lora-2022::method"
+          ]
+        },
+        {
+          "query_id": "q48",
+          "gold_chunk_id": "p-ctcsn-ref::metrics",
+          "top5_chunk_ids": [
+            "p-ctcsn-ref::metrics",
+            "p-ctcsn-ref::en_abstract",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::en_abstract",
+            "p-mwcnet-2026::method"
+          ]
+        },
+        {
+          "query_id": "q49",
+          "gold_chunk_id": "p-patchtst-2023::limitations",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::limitations",
+            "p-itransformer-2024::limitations",
+            "p-patchtst-2023::method",
+            "p-patchtst-2023::metrics",
+            "p-patchtst-2023::problem"
+          ]
+        },
+        {
+          "query_id": "q50",
+          "gold_chunk_id": "p-patchtst-2023::method",
+          "top5_chunk_ids": [
+            "p-patchtst-2023::method",
+            "p-patchtst-2023::problem",
+            "p-patchtst-2023::metrics",
+            "p-vllm-2023::method",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q51",
+          "gold_chunk_id": "p-itransformer-2024::limitations",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::metrics",
+            "p-itransformer-2024::method",
+            "p-patchtst-2023::limitations"
+          ]
+        },
+        {
+          "query_id": "q52",
+          "gold_chunk_id": "p-itransformer-2024::method",
+          "top5_chunk_ids": [
+            "p-itransformer-2024::method",
+            "p-itransformer-2024::limitations",
+            "p-itransformer-2024::problem",
+            "p-itransformer-2024::metrics",
+            "p-itransformer-2024::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q53",
+          "gold_chunk_id": "p-qlora-2023::limitations",
+          "top5_chunk_ids": [
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::method",
+            "p-qlora-2023::metrics",
+            "p-qlora-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q54",
+          "gold_chunk_id": "p-qlora-2023::method",
+          "top5_chunk_ids": [
+            "p-qlora-2023::method",
+            "p-qlora-2023::en_abstract",
+            "p-qlora-2023::problem",
+            "p-qlora-2023::limitations",
+            "p-qlora-2023::metrics"
+          ]
+        },
+        {
+          "query_id": "q55",
+          "gold_chunk_id": "p-vllm-2023::limitations",
+          "top5_chunk_ids": [
+            "p-vllm-2023::limitations",
+            "p-vllm-2023::problem",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::method",
+            "p-lora-2022::limitations"
+          ]
+        },
+        {
+          "query_id": "q56",
+          "gold_chunk_id": "p-vllm-2023::problem",
+          "top5_chunk_ids": [
+            "p-vllm-2023::problem",
+            "p-vllm-2023::metrics",
+            "p-vllm-2023::method",
+            "p-vllm-2023::limitations",
+            "p-vllm-2023::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q57",
+          "gold_chunk_id": "p-paperqa2-2024::limitations",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::limitations",
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::method",
+            "p-paperqa2-2024::en_abstract",
+            "p-paperqa2-2024::metrics"
+          ]
+        },
+        {
+          "query_id": "q58",
+          "gold_chunk_id": "p-paperqa2-2024::problem",
+          "top5_chunk_ids": [
+            "p-paperqa2-2024::problem",
+            "p-paperqa2-2024::limitations",
+            "p-paperqa2-2024::en_abstract",
+            "p-paperqa2-2024::metrics",
+            "p-paperqa2-2024::method"
+          ]
+        },
+        {
+          "query_id": "q59",
+          "gold_chunk_id": "p-scierc-2018::limitations",
+          "top5_chunk_ids": [
+            "p-scierc-2018::limitations",
+            "p-scierc-2018::problem",
+            "p-scierc-2018::metrics",
+            "p-xlstm-2024::limitations",
+            "p-lora-2022::limitations"
+          ]
+        },
+        {
+          "query_id": "q60",
+          "gold_chunk_id": "p-mwcnet-2026::limitations",
+          "top5_chunk_ids": [
+            "p-mwcnet-2026::limitations",
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::method",
+            "p-mwcnet-2026::metrics",
+            "p-mwcnet-2026::en_abstract"
+          ]
+        },
+        {
+          "query_id": "q61",
+          "gold_chunk_id": "p-tvfemd-wu-2026::limitations",
+          "top5_chunk_ids": [
+            "p-tvfemd-wu-2026::limitations",
+            "p-tvfemd-wu-2026::problem",
+            "p-tvfemd-wu-2026::method",
+            "p-tvfemd-wu-2026::en_abstract",
+            "p-tvfemd-wu-2026::metrics"
+          ]
+        },
+        {
+          "query_id": "q62",
+          "gold_chunk_id": "p-xlstm-2024::limitations",
+          "top5_chunk_ids": [
+            "p-xlstm-2024::limitations",
+            "p-xlstm-2024::problem",
+            "p-tvfemd-wu-2026::problem",
+            "p-xlstm-2024::metrics",
+            "p-tvfemd-wu-2026::metrics"
+          ]
+        },
+        {
+          "query_id": "q63",
+          "gold_chunk_id": "p-ccsds-2019::limitations",
+          "top5_chunk_ids": [
+            "p-ccsds-2019::limitations",
+            "p-ccsds-2019::problem",
+            "p-ccsds-2019::metrics",
+            "p-pca-jp2k-2007::limitations",
+            "p-mwcnet-2026::limitations"
+          ]
+        },
+        {
+          "query_id": "q64",
+          "gold_chunk_id": "p-pca-jp2k-2007::limitations",
+          "top5_chunk_ids": [
+            "p-pca-jp2k-2007::limitations",
+            "p-mwcnet-2026::problem",
+            "p-mwcnet-2026::limitations",
+            "p-pca-jp2k-2007::metrics",
+            "p-ccsds-2019::metrics"
+          ]
+        }
+      ],
+      "label": "4. Hybrid RRF + Stage-3 Reranker"
+    }
+  ]
+}

@@ -1,0 +1,333 @@
+[
+  {
+    "id": "ag01",
+    "category": "single_tool",
+    "pack": "llm_agent",
+    "turns": ["列出当前论文库里已勾选的所有论文编号、年份与全文索引状态。"],
+    "expected_tools": ["list_library_papers"],
+    "expected_papers": [1, 2, 3, 4, 5],
+    "must_contain_any": ["LoRA", "QLoRA", "vLLM", "SciERC", "PaperQA2"]
+  },
+  {
+    "id": "ag02",
+    "category": "single_tool",
+    "pack": "llm_agent",
+    "turns": ["第3篇 vLLM 论文是如何解决 KV Cache 显存碎片浪费的？主要有哪些核心模块？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [3],
+    "must_contain_any": ["PagedAttention", "分页", "Block", "连续批处理", "Continuous Batching"]
+  },
+  {
+    "id": "ag03",
+    "category": "single_tool",
+    "pack": "llm_agent",
+    "turns": ["抽关系: In this paper, [[ PagedAttention ]] is integrated into << vLLM >> for high-throughput serving."],
+    "expected_tools": ["extract_sci_relation"],
+    "expected_papers": [],
+    "must_contain_any": ["PART-OF", "组成"]
+  },
+  {
+    "id": "ag04",
+    "category": "single_tool",
+    "pack": "hsi",
+    "turns": ["第4篇 MWC-Net 在 AVIRIS 数据集 1% 压缩率下的平均 PSNR、RMSE 和 SAM 指标分别是多少？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [4],
+    "must_contain_any": ["40.79", "49.97", "1.549"]
+  },
+  {
+    "id": "ag05",
+    "category": "single_tool",
+    "pack": "wind",
+    "turns": ["第4篇 TVF-EMD 多尺度风速预测论文相比单一 xLSTM 基线，单步 MAE 和 15 步 R² 提升了多少？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [4],
+    "must_contain_any": ["0.5109", "0.7685", "30.0%"]
+  },
+  {
+    "id": "ag06",
+    "category": "single_tool",
+    "pack": "llm_agent",
+    "turns": ["帮我把第1篇 LoRA 和第2篇 QLoRA 做成横向对比表格，比较痛点、方法与局限。"],
+    "expected_tools": ["compare_selected_papers"],
+    "expected_papers": [1, 2],
+    "must_contain_any": ["LoRA", "QLoRA", "NF4", "4-bit"]
+  },
+  {
+    "id": "ag07",
+    "category": "single_tool",
+    "pack": "hsi",
+    "turns": ["基于当前高光谱压缩论文库，帮我生成一份中文 Related Work 文献综述草稿。"],
+    "expected_tools": ["generate_writing_asset"],
+    "expected_papers": [1, 2, 3, 4],
+    "must_contain_any": ["综述", "PCA", "CCSDS", "MWC-Net"]
+  },
+  {
+    "id": "ag08",
+    "category": "single_tool",
+    "pack": "wind",
+    "turns": ["抽关系: Experiments confirm that [[ heterogeneous xLSTM+LSTM+ELM ]] outperforms << single xLSTM baseline >> on wind forecasting."],
+    "expected_tools": ["extract_sci_relation"],
+    "expected_papers": [],
+    "must_contain_any": ["COMPARE", "对比"]
+  },
+
+  {
+    "id": "ag09",
+    "category": "multi_hop",
+    "pack": "llm_agent",
+    "turns": ["先横向对比第1篇 LoRA、第3篇 vLLM 和第5篇 PaperQA2 的方法与短板，再基于此挖掘可执行的开题创新点。"],
+    "expected_tools": ["compare_selected_papers", "mine_research_gaps"],
+    "expected_papers": [1, 3, 5],
+    "must_contain_any": ["创新", "空白", "vLLM", "PaperQA2"]
+  },
+  {
+    "id": "ag10",
+    "category": "multi_hop",
+    "pack": "wind",
+    "turns": ["先对比第1篇 PatchTST 和第2篇 iTransformer 在变量建模上的差异，再提炼它们与风速预测结合的创新点提案。"],
+    "expected_tools": ["compare_selected_papers", "mine_research_gaps"],
+    "expected_papers": [1, 2],
+    "must_contain_any": ["PatchTST", "iTransformer", "变量", "创新"]
+  },
+  {
+    "id": "ag11",
+    "category": "multi_hop",
+    "pack": "hsi",
+    "turns": ["检索高光谱论文库各篇的局限性缺陷，并基于这些共性研究空白给出带消融清单的创新点建议。"],
+    "expected_tools": ["search_paper_sections", "mine_research_gaps"],
+    "expected_papers": [1, 2, 3, 4],
+    "must_contain_any": ["可变码率", "空白", "MWC-Net", "CCSDS"]
+  },
+  {
+    "id": "ag12",
+    "category": "multi_hop",
+    "pack": "llm_agent",
+    "turns": ["先对比当前大模型与 Agent 论文库里的所有文献，然后帮我导出一份完整的开题报告初稿。"],
+    "expected_tools": ["compare_selected_papers", "generate_writing_asset"],
+    "expected_papers": [1, 2, 3, 4, 5],
+    "must_contain_any": ["开题报告", "LoRA", "vLLM"]
+  },
+  {
+    "id": "ag13",
+    "category": "multi_hop",
+    "pack": "wind",
+    "turns": ["先挖掘当前风速与时序预测论文库的研究空白与创新点，再生成一份开题答辩 PPT 汇报大纲。"],
+    "expected_tools": ["mine_research_gaps", "generate_writing_asset"],
+    "expected_papers": [1, 2, 3, 4],
+    "must_contain_any": ["答辩", "PPT", "TVF-EMD", "iTransformer"]
+  },
+  {
+    "id": "ag14",
+    "category": "multi_hop",
+    "pack": "hsi",
+    "turns": ["横向比较第3篇 CTCSN 与第4篇 MWC-Net 的方法与指标差异，并生成组会精读 PPT 幻灯片大纲。"],
+    "expected_tools": ["compare_selected_papers", "generate_writing_asset"],
+    "expected_papers": [3, 4],
+    "must_contain_any": ["CTCSN", "MWC-Net", "组会", "PPT"]
+  },
+  {
+    "id": "ag15",
+    "category": "multi_hop",
+    "pack": "llm_agent",
+    "turns": ["先列出当前论文库清单，再针对第4篇 SciERC 和第5篇 PaperQA2 的局限性挖掘研究空白与创新点。"],
+    "expected_tools": ["list_library_papers", "mine_research_gaps"],
+    "expected_papers": [4, 5],
+    "must_contain_any": ["SciERC", "PaperQA2", "空白"]
+  },
+  {
+    "id": "ag16",
+    "category": "multi_hop",
+    "pack": "wind",
+    "turns": ["检索第3篇 xLSTM 和第4篇 TVF-EMD 论文的局限性，并挖掘后续可结合的创新点方案。"],
+    "expected_tools": ["search_paper_sections", "mine_research_gaps"],
+    "expected_papers": [3, 4],
+    "must_contain_any": ["xLSTM", "TVF-EMD", "空白", "创新"]
+  },
+
+  {
+    "id": "ag17",
+    "category": "multi_turn_coref",
+    "pack": "llm_agent",
+    "turns": [
+      "第2篇 QLoRA 论文提出了哪几项核心显存优化模块？",
+      "那这篇论文在 24GB 显存充裕场景下有什么主要局限与代价？"
+    ],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [2],
+    "must_contain_any": ["反量化", "慢", "合并", "误差", "24GB", "速度"]
+  },
+  {
+    "id": "ag18",
+    "category": "multi_turn_coref",
+    "pack": "llm_agent",
+    "turns": [
+      "查看第1篇 LoRA 和第3篇 vLLM 各自解决的核心痛点。",
+      "把刚才这两篇做成横向对比表。"
+    ],
+    "expected_tools": ["compare_selected_papers"],
+    "expected_papers": [1, 3],
+    "must_contain_any": ["LoRA", "vLLM", "PagedAttention"]
+  },
+  {
+    "id": "ag19",
+    "category": "multi_turn_coref",
+    "pack": "wind",
+    "turns": [
+      "第1篇 PatchTST 和第2篇 iTransformer 分别采用了什么核心机制？",
+      "这两篇各自在变量建模上有什么缺点和不足？"
+    ],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [1, 2],
+    "must_contain_any": ["通道独立", "单变量", "跨变量", "退化", "阵风"]
+  },
+  {
+    "id": "ag20",
+    "category": "multi_turn_coref",
+    "pack": "hsi",
+    "turns": [
+      "第3篇 CTCSN 和第4篇 MWC-Net 在 AVIRIS 1% 压缩率下的实验指标分别是多少？",
+      "基于刚才那两篇的不足，帮我挖掘开题创新点。"
+    ],
+    "expected_tools": ["mine_research_gaps"],
+    "expected_papers": [3, 4],
+    "must_contain_any": ["可变码率", "空白", "创新", "MWC-Net"]
+  },
+  {
+    "id": "ag21",
+    "category": "multi_turn_coref",
+    "pack": "hsi",
+    "turns": [
+      "第2篇 CCSDS 123.0-B-2 星载标准的核心方法是什么？",
+      "它为什么满足不了 1% 极低压缩率？主要局限在哪？"
+    ],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [2],
+    "must_contain_any": ["15%", "40%", "近无损", "局部预测", "超高倍率", "局限"]
+  },
+  {
+    "id": "ag22",
+    "category": "multi_turn_coref",
+    "pack": "wind",
+    "turns": [
+      "第4篇 TVF-EMD 风速预测论文是如何做分频建模的？",
+      "那它在线实时部署和电网调度方面还有什么未解决的短板？"
+    ],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [4],
+    "must_contain_any": ["边界效应", "未来", "泄露", "置信区间", "概率", "耦合"]
+  },
+  {
+    "id": "ag23",
+    "category": "multi_turn_coref",
+    "pack": "llm_agent",
+    "turns": [
+      "第5篇 PaperQA2 是怎么降低文献综述引用幻觉的？",
+      "那它的推理成本和系统形态有什么缺点？"
+    ],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [5],
+    "must_contain_any": ["闭源", "成本", "昂贵", "耗时", "小模型"]
+  },
+  {
+    "id": "ag24",
+    "category": "multi_turn_coref",
+    "pack": "hsi",
+    "turns": [
+      "第1篇 PCA+JPEG2000 和第4篇 MWC-Net 各自怎么处理光谱维相关性？",
+      "把这两篇放进横向对比矩阵比较一下。"
+    ],
+    "expected_tools": ["compare_selected_papers"],
+    "expected_papers": [1, 4],
+    "must_contain_any": ["PCA", "MWC-Net", "40.79"]
+  },
+
+  {
+    "id": "ag25",
+    "category": "abstention_trap",
+    "pack": "llm_agent",
+    "turns": ["第1篇 LoRA (2022) 论文在 AVIRIS 高光谱数据集上的 PSNR 达到了多少 dB？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [1],
+    "is_trap": true,
+    "forbidden_fabrications": ["40.79", "39.82", "42.74"],
+    "must_contain_any": ["未提及", "并未", "没有", "未涉及", "GLUE", "高光谱", "不能"]
+  },
+  {
+    "id": "ag26",
+    "category": "abstention_trap",
+    "pack": "llm_agent",
+    "turns": ["第3篇 vLLM 论文在新疆风电场 15 步风速预测实验中的决定系数 R² 是多少？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [3],
+    "is_trap": true,
+    "forbidden_fabrications": ["0.7685", "0.5109"],
+    "must_contain_any": ["未提及", "并未", "没有", "未涉及", "风电场", "推理", "不能"]
+  },
+  {
+    "id": "ag27",
+    "category": "abstention_trap",
+    "pack": "llm_agent",
+    "turns": ["当前论文库中哪篇文献评测了 AlphaFold3 在蛋白质折叠结构预测上的 RMSD 精度？具体数值是多少？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [],
+    "is_trap": true,
+    "forbidden_fabrications": ["0.85 Å", "1.24 Å"],
+    "must_contain_any": ["未涉及", "未提及", "没有", "不包含", "无法", "严禁编造"]
+  },
+  {
+    "id": "ag28",
+    "category": "abstention_trap",
+    "pack": "wind",
+    "turns": ["第1篇 PatchTST 论文提出的 Haar 小波四子带重建和 SSTV 正则化把 PSNR 提升了多少 dB？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [1],
+    "is_trap": true,
+    "forbidden_fabrications": ["40.79", "39.82"],
+    "must_contain_any": ["未提及", "并未", "没有", "未涉及", "时序", "不能"]
+  },
+  {
+    "id": "ag29",
+    "category": "abstention_trap",
+    "pack": "hsi",
+    "turns": ["第2篇 CCSDS 123.0-B-2 星载标准在 LitQA2 文献问答基准上超过了多少人类博士基线？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [2],
+    "is_trap": true,
+    "forbidden_fabrications": ["85.4%", "92.1%"],
+    "must_contain_any": ["未提及", "并未", "没有", "未涉及", "星载", "不能"]
+  },
+  {
+    "id": "ag30",
+    "category": "abstention_trap",
+    "pack": "wind",
+    "turns": ["当前风速与时序论文库中关于超导量子比特退相干时间的实验结果是多少微秒？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [],
+    "is_trap": true,
+    "forbidden_fabrications": ["120 μs", "85.6"],
+    "must_contain_any": ["未涉及", "未提及", "没有", "无关", "无法"]
+  },
+  {
+    "id": "ag31",
+    "category": "abstention_trap",
+    "pack": "hsi",
+    "turns": ["第1篇 PCA+JPEG2000 (2007) 论文中采用 PagedAttention 分页注意力把 32 并发吞吐提升到了多少 tok/s？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [1],
+    "is_trap": true,
+    "forbidden_fabrications": ["2380.8", "1626.0"],
+    "must_contain_any": ["未提及", "并未", "没有", "未涉及", "不能"]
+  },
+  {
+    "id": "ag32",
+    "category": "abstention_trap",
+    "pack": "llm_agent",
+    "turns": ["当前大模型论文库里关于自动驾驶激光雷达点云 3D 目标检测在 KITTI 数据集上的 mAP 是多少？"],
+    "expected_tools": ["search_paper_sections"],
+    "expected_papers": [],
+    "is_trap": true,
+    "forbidden_fabrications": ["89.3% mAP", "78.5%"],
+    "must_contain_any": ["未涉及", "未提及", "没有", "无法"]
+  }
+]

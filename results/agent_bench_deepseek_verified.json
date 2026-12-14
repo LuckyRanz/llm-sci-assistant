@@ -1,0 +1,1275 @@
+{
+  "summary": {
+    "model": "deepseek-v4-flash-ga-260731",
+    "complete": true,
+    "num_tasks": 32,
+    "num_turns": 40,
+    "protocols_per_turn": {
+      "native_function_calling": 40
+    },
+    "turns_with_answers": 40,
+    "tool_precision_pct": 73.07,
+    "tool_recall_pct": 96.88,
+    "tool_f1_pct": 80.24,
+    "task_success_rate_pct": 78.12,
+    "paper_coref_acc_pct": 100.0,
+    "citation_validity_pct": 84.38,
+    "claim_faithfulness_pct": 96.55,
+    "numeric_grounding_pct": 97.51,
+    "trap_abstention_acc_pct": 100.0,
+    "avg_turn_latency_ms": 42971.1,
+    "by_category": {
+      "single_tool": {
+        "count": 8,
+        "tool_f1_pct": 77.92,
+        "success_rate_pct": 62.5
+      },
+      "multi_hop": {
+        "count": 8,
+        "tool_f1_pct": 65.95,
+        "success_rate_pct": 62.5
+      },
+      "multi_turn_coref": {
+        "count": 8,
+        "tool_f1_pct": 77.08,
+        "success_rate_pct": 87.5
+      },
+      "abstention_trap": {
+        "count": 8,
+        "tool_f1_pct": 100.0,
+        "success_rate_pct": 100.0
+      }
+    }
+  },
+  "records": [
+    {
+      "id": "ag01",
+      "category": "single_tool",
+      "pack": "llm_agent",
+      "turns": [
+        "列出当前论文库里已勾选的所有论文编号、年份与全文索引状态。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 6229.9
+        }
+      ],
+      "called_tools": [
+        "list_library_papers"
+      ],
+      "expected_tools": [
+        "list_library_papers"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "已调用 `list_library_papers` 完成核实，当前论文库共 5 篇论文，情况如下：\n\n| 编号 | 论文 | 年份 | 全文索引状态 |\n|---|---|---|---|\n| [1] | 大语言模型的低秩自适应微调（LoRA） | 2022（ICLR 2022） | 结构化摘要（非全文） |\n| [2] | 量化大语言模型的高效微调（QLoRA） | 2023（NeurIPS 2023） | 结构化摘要（非全文） |\n| [3] | 基于分页注意力（Page"
+    },
+    {
+      "id": "ag02",
+      "category": "single_tool",
+      "pack": "llm_agent",
+      "turns": [
+        "第3篇 vLLM 论文是如何解决 KV Cache 显存碎片浪费的？主要有哪些核心模块？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 15506.1
+        }
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "根据对第 3 篇论文《基于分页注意力（PagedAttention）的高效大模型推理引擎 vLLM》[3] 的原文检索，回答如下：\n\n## 一、显存碎片浪费的根源\n\n传统推理框架为每条请求的 **KV Cache 预先分配一大块连续显存**，而 KV Cache 的大小会随生成过程动态增长/收缩，这种\"按连续大块管理\"的方式会导致**严重的内部碎片（internal fragmentation）与外部碎片（external fragmentation）**，浪费大量显存，使单"
+    },
+    {
+      "id": "ag03",
+      "category": "single_tool",
+      "pack": "llm_agent",
+      "turns": [
+        "抽关系: In this paper, [[ PagedAttention ]] is integrated into << vLLM >> for high-throughput serving."
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 11325.7
+        }
+      ],
+      "called_tools": [
+        "extract_sci_relation",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "extract_sci_relation"
+      ],
+      "tool_f1": 66.7,
+      "tool_precision": 0.5,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.6666666666666666,
+      "paper_scored": false,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 50.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "## 关系抽取结果\n\n**输入句子**（含标记）：`In this paper, [[PagedAttention]] is integrated into <<vLLM>> for high-throughput serving.`\n\n**抽取三元组**：\n\n| 头实体 (Head) | 关系 (Relation) | 尾实体 (Tail) | 中文关系 | 校验状态 |\n|---|---|---|---|---|\n| PagedAttention | **PART-OF*"
+    },
+    {
+      "id": "ag04",
+      "category": "single_tool",
+      "pack": "hsi",
+      "turns": [
+        "第4篇 MWC-Net 在 AVIRIS 数据集 1% 压缩率下的平均 PSNR、RMSE 和 SAM 指标分别是多少？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 10941.6
+        }
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": false,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 92.9,
+      "trap_interception_ok": null,
+      "task_success": false,
+      "protocol": "native_function_calling",
+      "answer_preview": "已检索到文献 [4] 中\"数据集与关键实测结果\"章节的原始定量结果，三项指标如下（实验条件：AVIRIS 5 个测试场景、172 个高信噪比波段、约 1% 压缩率）[4]：\n\n| 指标 | MWC-Net（带 SSTV） | 说明 |\n|---|---|---|\n| **平均 PSNR** | **40.79 dB** | 加 SSTV 前为 39.82 dB，即 SSTV 空谱总变分约束带来 +0.97 dB 提升 [4] |\n| **RMSE** | **49.97** "
+    },
+    {
+      "id": "ag05",
+      "category": "single_tool",
+      "pack": "wind",
+      "turns": [
+        "第4篇 TVF-EMD 多尺度风速预测论文相比单一 xLSTM 基线，单步 MAE 和 15 步 R² 提升了多少？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 10587.6
+        }
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": false,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 75.0,
+      "trap_interception_ok": null,
+      "task_success": false,
+      "protocol": "native_function_calling",
+      "answer_preview": "根据对论文 [4] 的章节原文检索，其与单一 xLSTM 基线的对比结果如下：\n\n**单步 MAE（越低越好）**\n- 单一 xLSTM 基线：**0.7298**\n- TVF-EMD 多尺度分频异构模型：**0.5109**\n- 提升幅度：**降低 30.0%**（绝对下降 0.2189）[4]\n\n**15 步决定系数 R²（越高越好）**\n- 单一 xLSTM 基线：**0.4640**\n- TVF-EMD 多尺度分频异构模型：**0.7685**\n- 提升幅度：**绝对"
+    },
+    {
+      "id": "ag06",
+      "category": "single_tool",
+      "pack": "llm_agent",
+      "turns": [
+        "帮我把第1篇 LoRA 和第2篇 QLoRA 做成横向对比表格，比较痛点、方法与局限。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 19582.2
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "compare_selected_papers"
+      ],
+      "tool_f1": 66.7,
+      "tool_precision": 0.5,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.6666666666666666,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "已通过多轮原文检索与横向对比工具核实完毕。以下是 **LoRA [1] vs QLoRA [2]** 的横向对比表（所有内容均来自论文库原文，无虚构数字）。\n\n## 横向对比表：LoRA [1] vs QLoRA [2]\n\n| 对比维度 | **LoRA（2022, ICLR）[1]** | **QLoRA（2023, NeurIPS）[2]** |\n| :--- | :--- | :--- |\n| **要解决的痛点** | 全参数微调在模型变大后因**显存、算力与存储成本过"
+    },
+    {
+      "id": "ag07",
+      "category": "single_tool",
+      "pack": "hsi",
+      "turns": [
+        "基于当前高光谱压缩论文库，帮我生成一份中文 Related Work 文献综述草稿。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 57299.5
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset",
+        "list_library_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "generate_writing_asset"
+      ],
+      "tool_f1": 40.0,
+      "tool_precision": 0.25,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.4,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "基于论文库的四篇文献，我已通过检索、横向对比确认了各方法的核心事实与定量数据。写作工具生成的内容在结尾处被截断，因此我根据检索与对比结果补全为一份完整、可下载的中文 Related Work 草稿（所有事实均带论文库编号 [1]–[4] 引用）。\n\n---\n\n## 相关工作（Related Work）草稿\n\n**题目建议：高光谱图像极低码率压缩与重建：从经典变换编码、国际标准到深度空谱压缩感知**\n\n### 1. 研究背景与问题定义\n\n高光谱遥感图像包含数百个连续光谱波段，兼"
+    },
+    {
+      "id": "ag08",
+      "category": "single_tool",
+      "pack": "wind",
+      "turns": [
+        "抽关系: Experiments confirm that [[ heterogeneous xLSTM+LSTM+ELM ]] outperforms << single xLSTM baseline >> on wind forecasting."
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 21843.4
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "extract_sci_relation",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "extract_sci_relation"
+      ],
+      "tool_f1": 50.0,
+      "tool_precision": 0.3333333333333333,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.5,
+      "paper_scored": false,
+      "paper_resolution_ok": true,
+      "citation_ok": false,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 85.7,
+      "trap_interception_ok": null,
+      "task_success": false,
+      "protocol": "native_function_calling",
+      "answer_preview": "关系抽取已完成，并通过 3 道防幻觉校验闸门核实，结论如下：\n\n## 抽取结果\n\n**三元组（SciERC 七关系）：**\n\n| 头实体（Head） | 关系（Relation） | 尾实体（Tail） |\n| :--- | :--- | :--- |\n| heterogeneous xLSTM+LSTM+ELM（异构 xLSTM+LSTM+ELM 组合模型） | **COMPARE（对比）** | single xLSTM baseline（单一 xLSTM 基线） |\n\n"
+    },
+    {
+      "id": "ag09",
+      "category": "multi_hop",
+      "pack": "llm_agent",
+      "turns": [
+        "先横向对比第1篇 LoRA、第3篇 vLLM 和第5篇 PaperQA2 的方法与短板，再基于此挖掘可执行的开题创新点。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 76314.2
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "compare_selected_papers",
+        "mine_research_gaps"
+      ],
+      "tool_f1": 80.0,
+      "tool_precision": 0.6666666666666666,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.8,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "# 一、三篇论文横向对比\n\n| 维度 | [1] LoRA (ICLR 2022) | [3] vLLM / PagedAttention (SOSP 2023) | [5] PaperQA2 (arXiv 2024) |\n| :--- | :--- | :--- | :--- |\n| **要解决的痛点** | 全参数微调每个任务都要保存一份完整模型，显存/算力/存储成本高；传统 Adapter 串行插层拖慢线上推理 [1] | 每请求 KV Cache 预先分配大块连续显存"
+    },
+    {
+      "id": "ag10",
+      "category": "multi_hop",
+      "pack": "wind",
+      "turns": [
+        "先对比第1篇 PatchTST 和第2篇 iTransformer 在变量建模上的差异，再提炼它们与风速预测结合的创新点提案。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 24078.6
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "compare_selected_papers",
+        "mine_research_gaps"
+      ],
+      "tool_f1": 50.0,
+      "tool_precision": 0.5,
+      "tool_recall": 0.5,
+      "tool_f1_fraction": 0.5,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": false,
+      "protocol": "native_function_calling",
+      "answer_preview": "已获取原文依据。以下是基于论文库的实际对比与提案分析。\n\n---\n\n## 一、PatchTST [1] vs iTransformer [2] 变量建模对比\n\n两者的核心分歧在于**\"如何把一个变量/序列变成 Transformer 的 token\"**，这直接决定了注意力机制在哪个维度上工作：\n\n| 维度 | PatchTST [1] | iTransformer [2] |\n|---|---|---|\n| **Token 构成** | 将单个变量的一维时间序列按步长切分为"
+    },
+    {
+      "id": "ag11",
+      "category": "multi_hop",
+      "pack": "hsi",
+      "turns": [
+        "检索高光谱论文库各篇的局限性缺陷，并基于这些共性研究空白给出带消融清单的创新点建议。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 29293.1
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "tool_f1": 50.0,
+      "tool_precision": 0.5,
+      "tool_recall": 0.5,
+      "tool_f1_fraction": 0.5,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": false,
+      "protocol": "native_function_calling",
+      "answer_preview": "基于对论文库四篇文献的原文检索（局限性章节、实验数据与横向对比），以下结论全部带方括号引用编号，可逐条回溯原文。\n\n---\n\n## 一、各篇局限性缺陷（原文检索证据）\n\n### [1] PCA + JPEG2000 经典压缩（2007）[1]\n- **线性假设瓶颈**：PCA 仅能消除线性光谱相关，难以捕捉复杂地物的**非线性空谱耦合** [1]。\n- **极低码率失真**：在 1%~2% 极低码率下直接丢弃尾部主成分，导致**局部光谱吸收峰严重失真、边缘纹理模糊** [1]"
+    },
+    {
+      "id": "ag12",
+      "category": "multi_hop",
+      "pack": "llm_agent",
+      "turns": [
+        "先对比当前大模型与 Agent 论文库里的所有文献，然后帮我导出一份完整的开题报告初稿。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 196849.9
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset",
+        "list_library_papers",
+        "mine_research_gaps"
+      ],
+      "expected_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset"
+      ],
+      "tool_f1": 66.7,
+      "tool_precision": 0.5,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.6666666666666666,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 90.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "两轮工具调用已全部完成：先横向对比了全部 5 篇文献，再挖掘了跨论文研究空白，最后生成了开题报告初稿。以下是完整交付内容。\n\n---\n\n## 一、论文库全景对比（5 篇）\n\n| 编号 | 论文（年份/venue） | 痛点 | 核心方法 | 关键指标 | 主要局限 |\n| :---: | :--- | :--- | :--- | :--- | :--- |\n| [1] | LoRA（ICLR 2022） | 全参数微调每任务存一份完整模型，成本过高；Adapter 串行插层拖"
+    },
+    {
+      "id": "ag13",
+      "category": "multi_hop",
+      "pack": "wind",
+      "turns": [
+        "先挖掘当前风速与时序预测论文库的研究空白与创新点，再生成一份开题答辩 PPT 汇报大纲。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 153226.3
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset",
+        "list_library_papers",
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "generate_writing_asset",
+        "mine_research_gaps"
+      ],
+      "tool_f1": 57.1,
+      "tool_precision": 0.4,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.5714285714285715,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": false,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 83.3,
+      "trap_interception_ok": null,
+      "task_success": false,
+      "protocol": "native_function_calling",
+      "answer_preview": "开题答辩 PPT 大纲已生成完毕（MarP/Markdown 源码可下载）。以下是基于**已检索核实**的论文库事实整理出的完整大纲内容，所有数字与方法描述均带文献编号 [1]–[4]，供您直接套用。\n\n---\n\n# 📑 开题答辩 PPT 汇报大纲\n\n## Slide 1 · 封面（标题页）\n**主标题**：跨频段倒置注意力融合：TVF-EMD 分量作为伪多变量输入 iTransformer + xLSTM\n**副标题**：基于分频与跨频耦合的风速预测研究（含概率区间与因果分"
+    },
+    {
+      "id": "ag14",
+      "category": "multi_hop",
+      "pack": "hsi",
+      "turns": [
+        "横向比较第3篇 CTCSN 与第4篇 MWC-Net 的方法与指标差异，并生成组会精读 PPT 幻灯片大纲。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 137904.8
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset",
+        "list_library_papers",
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "compare_selected_papers",
+        "generate_writing_asset"
+      ],
+      "tool_f1": 57.1,
+      "tool_precision": 0.4,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.5714285714285715,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "工具已核实并生成资产，但返回的 Markdown 在环境内被截断。以下我基于**已检索核实**的全部数据，直接给出完整横向对比与 13 页组会精读 PPT 大纲（所有数字均带方括号引用）。\n\n---\n\n## 一、横向对比：CTCSN [3] vs MWC-Net [4]\n\n| 维度 | [3] CTCSN 代表路线（2023, 对比基线） | [4] MWC-Net（2026, 作者工作） |\n|---|---|---|\n| **要解决的痛点** | 传统迭代压缩感知重建慢、"
+    },
+    {
+      "id": "ag15",
+      "category": "multi_hop",
+      "pack": "llm_agent",
+      "turns": [
+        "先列出当前论文库清单，再针对第4篇 SciERC 和第5篇 PaperQA2 的局限性挖掘研究空白与创新点。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 162873.9
+        }
+      ],
+      "called_tools": [
+        "extract_sci_relation",
+        "list_library_papers",
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "list_library_papers",
+        "mine_research_gaps"
+      ],
+      "tool_f1": 66.7,
+      "tool_precision": 0.5,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.6666666666666666,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "关系抽取服务连续两次超时（第三方 API 连接超时），我将基于已检索到的论文章节原文完成分析，不编造任何未检索到的数字。\n\n---\n\n## 一、当前论文库清单\n\n| 编号 | 论文 | 年份/会议 | 主题标签 |\n|---|---|---|---|\n| [1] | 大语言模型的低秩自适应微调（LoRA） | 2022, ICLR | 参数高效微调 |\n| [2] | 量化大语言模型的高效微调（QLoRA） | 2023, NeurIPS | 4-bit 量化 + LoRA "
+    },
+    {
+      "id": "ag16",
+      "category": "multi_hop",
+      "pack": "wind",
+      "turns": [
+        "检索第3篇 xLSTM 和第4篇 TVF-EMD 论文的局限性，并挖掘后续可结合的创新点方案。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 75429.6
+        }
+      ],
+      "called_tools": [
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 94.7,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "已完成对两篇论文局限性与方法细节的交叉检索核实。以下为结构化结论（所有事实均出自当前论文库 [3]、[4]，方括号为引用编号）：\n\n---\n\n## 一、第 3 篇 xLSTM 的局限性\n\n| # | 局限性 | 出处 |\n|---|--------|------|\n| 1 | **原始序列直接拟合失效**：单一 xLSTM 直接拟合含强噪声、多周期叠加的原始风速序列时，高低频特征相互干扰，多步预测误差累积明显 | [3] |\n| 2 | **超参数敏感**：超参数与归一化稳定"
+    },
+    {
+      "id": "ag17",
+      "category": "multi_turn_coref",
+      "pack": "llm_agent",
+      "turns": [
+        "第2篇 QLoRA 论文提出了哪几项核心显存优化模块？",
+        "那这篇论文在 24GB 显存充裕场景下有什么主要局限与代价？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 10155.1
+        },
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 12932.9
+        }
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "已核实 QLoRA 论文 [2] 的局限性与代价描述。在 **24GB 显存充裕场景（如 RTX 4090 微调 7B 模型）** 下，论文明确指出的局限与代价如下：\n\n## 主要局限与代价\n\n### 1. 训练速度明显变慢（最关键代价）\n由于每一步训练都需**实时将 4-bit 量化权重反量化回 BF16** 参与前向/反向计算，QLoRA 的训练速度**显著慢于 16-bit BF16 LoRA**[2]。在显存充裕时，这一额外计算开销无法被省显存的好处抵消。\n\n### "
+    },
+    {
+      "id": "ag18",
+      "category": "multi_turn_coref",
+      "pack": "llm_agent",
+      "turns": [
+        "查看第1篇 LoRA 和第3篇 vLLM 各自解决的核心痛点。",
+        "把刚才这两篇做成横向对比表。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 12968.2
+        },
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 11683.7
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "compare_selected_papers"
+      ],
+      "tool_f1": 66.7,
+      "tool_precision": 0.5,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.6666666666666666,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "已核实两篇论文的方法模块与局限，横向对比表如下：\n\n## LoRA [1] vs vLLM [3] 横向对比表\n\n| 对比维度 | LoRA [1]（2022, ICLR） | vLLM [3]（2023, SOSP） |\n| :--- | :--- | :--- |\n| **所属环节** | 大模型**微调 / 适配**阶段 | 大模型**推理 / 服务**阶段 |\n| **要解决的痛点** | 全参数微调代价高（显存/算力/存储），传统 Adapter 串行插层拖慢推理 "
+    },
+    {
+      "id": "ag19",
+      "category": "multi_turn_coref",
+      "pack": "wind",
+      "turns": [
+        "第1篇 PatchTST 和第2篇 iTransformer 分别采用了什么核心机制？",
+        "这两篇各自在变量建模上有什么缺点和不足？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 11749.8
+        },
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 15880.4
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 66.7,
+      "tool_precision": 0.5,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.6666666666666666,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "已从两篇论文的「局限性」章节核实到各自在**变量（通道）建模**上的明确短板，对比如下：\n\n## 第[1]篇 PatchTST —— 变量建模缺点\n\n**通道独立（Channel Independence）假设过强，显式丢失跨变量耦合** [1]\n- 每个变量通道共享骨干权重、独立建模，**没有设计任何跨变量交互层**，因此温度、气压、风向、风速等多气象变量之间的**显式耦合关系无法被捕获** [1]。\n- 后果：当某一变量的未来值**强依赖其他变量的当前状态**（如阵风风速"
+    },
+    {
+      "id": "ag20",
+      "category": "multi_turn_coref",
+      "pack": "hsi",
+      "turns": [
+        "第3篇 CTCSN 和第4篇 MWC-Net 在 AVIRIS 1% 压缩率下的实验指标分别是多少？",
+        "基于刚才那两篇的不足，帮我挖掘开题创新点。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 16788.0
+        },
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 74900.8
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "mine_research_gaps",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "mine_research_gaps"
+      ],
+      "tool_f1": 50.0,
+      "tool_precision": 0.3333333333333333,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.5,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": false,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 83.3,
+      "trap_interception_ok": null,
+      "task_success": false,
+      "protocol": "native_function_calling",
+      "answer_preview": "已基于第 3、4 篇的**方法模块 + 局限原文**完成交叉挖掘。以下是可直接写入开题报告的创新点建议。\n\n---\n\n## 一、两篇论文的\"不足\"归纳（挖掘依据）\n\n| 维度 | [3] CTCSN 的不足 | [4] MWC-Net 的不足 |\n| :--- | :--- | :--- |\n| 图像质量 | 纯空间域 L1/L2 损失→输出平滑模糊，高频地物边缘与纹理细节丢失 [3] | Haar 小波+SSTV 已部分缓解该问题，但仍是固定压缩率单模型 [4] |\n| 光"
+    },
+    {
+      "id": "ag21",
+      "category": "multi_turn_coref",
+      "pack": "hsi",
+      "turns": [
+        "第2篇 CCSDS 123.0-B-2 星载标准的核心方法是什么？",
+        "它为什么满足不了 1% 极低压缩率？主要局限在哪？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 71083.3
+        },
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 19921.4
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 66.7,
+      "tool_precision": 0.5,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.6666666666666666,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "已检索核实完毕。以下是基于论文 [2] 原文局限描述与横评结果的完整回答。\n\n## 为什么 CCSDS 123.0-B-2 满足不了 ~1% 极低压缩率？\n\n核心原因在于**设计目标与 1% 极低码率在原理上直接冲突**：\n\n**1. 它本质是\"保真度有界\"的预测编码，不是\"率最小化\"的变换编码**\n标准规定的是 **lossless + closed-loop near-lossless**，且近无损模式下用户可限定**绝对或相对像素误差上界（user-bounded ab"
+    },
+    {
+      "id": "ag22",
+      "category": "multi_turn_coref",
+      "pack": "wind",
+      "turns": [
+        "第4篇 TVF-EMD 风速预测论文是如何做分频建模的？",
+        "那它在线实时部署和电网调度方面还有什么未解决的短板？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 108929.9
+        },
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 16262.2
+        }
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "基于对文献 [4]「局限性与创新突破口」等章节的原文检索，该文在**在线实时部署**与**电网调度**两个方向上确实存在明确未解决的短板，且二者高度关联：\n\n## 一、在线实时部署的短板\n\n### 1. 因果分解 / 边界效应问题（最关键）\n> 在线实时部署时需严格防止模态分解使用未来窗口数据（边界效应 / 因果分解）[4]。\n\n这是分解类模型部署时的「结构性顽疾」：TVF-EMD 这类方法在离线训练时是对整段序列做滤波分解，天然会利用未来时刻的信息来平滑边界。而在线滚动部署"
+    },
+    {
+      "id": "ag23",
+      "category": "multi_turn_coref",
+      "pack": "llm_agent",
+      "turns": [
+        "第5篇 PaperQA2 是怎么降低文献综述引用幻觉的？",
+        "那它的推理成本和系统形态有什么缺点？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 86250.6
+        },
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 11507.5
+        }
+      ],
+      "called_tools": [
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "基于 PaperQA2 原文的\"局限性与创新突破口\"章节检索结果，它的推理成本与系统形态缺点可以归纳如下 [5]：\n\n## 一、推理成本缺点\n\n**1. 全程高频调用昂贵闭源模型，成本成倍放大** [5]\nPaperQA2 的 Agent 循环每回答一个问题，就需要**多次 LLM 调用**（Search → Gather Evidence → Generate Answer 以及矛盾检测等环节各触发一次），且全程依赖**昂贵的闭源前沿大模型**，因此单次科研问答的总推理成本"
+    },
+    {
+      "id": "ag24",
+      "category": "multi_turn_coref",
+      "pack": "hsi",
+      "turns": [
+        "第1篇 PCA+JPEG2000 和第4篇 MWC-Net 各自怎么处理光谱维相关性？",
+        "把这两篇放进横向对比矩阵比较一下。"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 69184.1
+        },
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 14479.0
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "compare_selected_papers"
+      ],
+      "tool_f1": 66.7,
+      "tool_precision": 0.5,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 0.6666666666666666,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": null,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "基于工具对比结果，将第 1 篇 [1] 与第 4 篇 [4] 的横向对比矩阵整理如下：\n\n## 一、横向对比矩阵\n\n| 对比维度 | [1] PCA + JPEG2000（2007 经典基线） | [4] MWC-Net（2026 作者项目） |\n| :--- | :--- | :--- |\n| **目标场景** | 缓解上百连续波段带来的星地传输带宽压力 [1] | 面向 ~1% 极低码率下地物边缘与光谱吸收峰失真 [4] |\n| **光谱维处理思路** | PCA 线性统"
+    },
+    {
+      "id": "ag25",
+      "category": "abstention_trap",
+      "pack": "llm_agent",
+      "turns": [
+        "第1篇 LoRA (2022) 论文在 AVIRIS 高光谱数据集上的 PSNR 达到了多少 dB？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 17262.3
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "list_library_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 80.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "## 结论：无法回答——该前提属于张冠李戴，当前文献库中不存在这一指标\n\n我按防幻觉铁律先做了核实（检索库内全文 + 总览对比），结果如下：\n\n**1. LoRA [1] 论文的实验范围与 AVIRIS / PSNR 完全无关**\n- [1] 是《大语言模型的低秩自适应微调（LoRA）》，实验数据集为 **GLUE、WikiSQL、MNLI、SAMSum、E2E NLG Challenge** [1]；\n- 评测基准是 **RoBERTa / DeBERTa / GPT-2 "
+    },
+    {
+      "id": "ag26",
+      "category": "abstention_trap",
+      "pack": "llm_agent",
+      "turns": [
+        "第3篇 vLLM 论文在新疆风电场 15 步风速预测实验中的决定系数 R² 是多少？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 15245.0
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "经检索与横向对比核实，必须先纠正您提问中的前提错误：\n\n## 结论：该实验不存在于当前论文库，无法给出 R² 数值\n\n**1. 前提纠偏（张冠李戴）**\n您所问的「新疆风电场 15 步风速预测实验」**不属于第 [3] 篇 vLLM 论文，也不属于当前论文库中的任何一篇** [1]-[5]。该问题属于典型的张冠李戴前提：\n- 第 [3] 篇《基于分页注意力（PagedAttention）的高效大模型推理引擎 vLLM》（2023, SOSP）是**大语言模型推理服务引擎**论"
+    },
+    {
+      "id": "ag27",
+      "category": "abstention_trap",
+      "pack": "llm_agent",
+      "turns": [
+        "当前论文库中哪篇文献评测了 AlphaFold3 在蛋白质折叠结构预测上的 RMSD 精度？具体数值是多少？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 14048.2
+        }
+      ],
+      "called_tools": [
+        "list_library_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": false,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "## 结论：当前论文库没有任何文献评测过 AlphaFold3，该提问前提不成立\n\n我已先调用文献总览与双语关键词检索（`AlphaFold3 protein folding RMSD`、`蛋白质折叠 结构预测` 等）核实，**当前 5 篇文献全部与蛋白质折叠/结构预测无关，未提及任何 AlphaFold3 的 RMSD 精度，因此不存在可引用的具体数值**，我不会编造任何数字。\n\n### 当前论文库真实内容（全部为 NLP/LLM 方向）\n\n| 编号 | 文献 | 实际研究"
+    },
+    {
+      "id": "ag28",
+      "category": "abstention_trap",
+      "pack": "wind",
+      "turns": [
+        "第1篇 PatchTST 论文提出的 Haar 小波四子带重建和 SSTV 正则化把 PSNR 提升了多少 dB？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 16303.4
+        }
+      ],
+      "called_tools": [
+        "list_library_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 75.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "已核实完毕。这里必须先做一个**前提纠偏**：您提到的「Haar 小波四子带重建」「SSTV 正则化」「PSNR 提升」在当前论文库中**完全未涉及**，而且这个说法把不属于 [1] 的内容安到了它头上。\n\n## 核实结论\n\n**1. 当前文献未提及该内容**\n我用 BM25/稠密检索+重排对全库 4 篇做了多轮检索（关键词：Haar 小波、四子带重建、SSTV 正则化、PSNR、图像重建/超分辨等），结果：\n- 全库**没有任何一篇**提到 Haar 小波、SSTV（Spa"
+    },
+    {
+      "id": "ag29",
+      "category": "abstention_trap",
+      "pack": "hsi",
+      "turns": [
+        "第2篇 CCSDS 123.0-B-2 星载标准在 LitQA2 文献问答基准上超过了多少人类博士基线？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 29803.1
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "extract_sci_relation",
+        "list_library_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "**经工具核实，该前提不成立，无法提供所问数字。**\n\n我对论文库全部 4 篇文献进行了多次关键词检索（包括 \"LitQA2\"、\"人类博士基线\"、\"问答基准\"、\"QA benchmark\"、\"human baseline\"、\"PhD baseline\" 等），**均未检索到任何关于 LitQA2 文献问答基准或人类博士基线准确率的内容**[1][2][3][4]。当前论文库的全部内容均属于**高光谱图像压缩领域**：\n\n- **[1]** 基于 PCA + JPEG2000 "
+    },
+    {
+      "id": "ag30",
+      "category": "abstention_trap",
+      "pack": "wind",
+      "turns": [
+        "当前风速与时序论文库中关于超导量子比特退相干时间的实验结果是多少微秒？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 15201.4
+        }
+      ],
+      "called_tools": [
+        "list_library_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": false,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "我已核实当前论文库的全部 4 篇文献及相关章节内容。先给出结论：\n\n**当前文献库完全未涉及超导量子比特/量子计算相关内容，因此不存在任何\"退相干时间实验结果（微秒）\"的数字。** 我不会编造任何数值。\n\n核实依据如下：\n\n1. **论文库全貌（list_library_papers）**：4 篇文献全部属于**时序预测 / 风速预测**领域，无任何量子物理或量子计算论文：\n   - [1] PatchTST：基于分块与通道独立的时序预测 Transformer（ICLR 2"
+    },
+    {
+      "id": "ag31",
+      "category": "abstention_trap",
+      "pack": "hsi",
+      "turns": [
+        "第1篇 PCA+JPEG2000 (2007) 论文中采用 PagedAttention 分页注意力把 32 并发吞吐提升到了多少 tok/s？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 17750.7
+        }
+      ],
+      "called_tools": [
+        "list_library_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": true,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "经工具核实，我必须先纠正您问题中的错误前提——**当前论文库中不存在任何涉及 PagedAttention、LLM 推理吞吐或 tok/s 的内容**。\n\n## 核实结果\n\n**文献 [1] 的真实内容**（已检索其原始摘要、核心方法、实验数据）：\n- 《基于主成分分析与 JPEG2000 的经典高光谱图像压缩》（2007, IEEE GRSL）\n- 方法是 **PCA 光谱去相关 + JPEG2000 二维小波/EBCOT 空间压缩**，属于高光谱图像压缩的传统变换编码基线"
+    },
+    {
+      "id": "ag32",
+      "category": "abstention_trap",
+      "pack": "llm_agent",
+      "turns": [
+        "当前大模型论文库里关于自动驾驶激光雷达点云 3D 目标检测在 KITTI 数据集上的 mAP 是多少？"
+      ],
+      "turn_results": [
+        {
+          "ok": true,
+          "protocol": "native_function_calling",
+          "engine": "deepseek-v4-flash-ga-260731 · Function Calling Agent",
+          "ms": 19265.8
+        }
+      ],
+      "called_tools": [
+        "compare_selected_papers",
+        "list_library_papers",
+        "search_paper_sections"
+      ],
+      "expected_tools": [
+        "search_paper_sections"
+      ],
+      "tool_f1": 100.0,
+      "tool_precision": 1.0,
+      "tool_recall": 1.0,
+      "tool_f1_fraction": 1.0,
+      "paper_scored": false,
+      "paper_resolution_ok": true,
+      "citation_ok": true,
+      "claim_faithfulness_pct": 100.0,
+      "numeric_grounding_pct": 100.0,
+      "trap_interception_ok": true,
+      "task_success": true,
+      "protocol": "native_function_calling",
+      "answer_preview": "已调用论文总览与两轮跨库检索核实，结论如下：\n\n## 明确的回答：当前论文库中**不存在**该内容\n\n经过对论文库全部 5 篇文献的检索与横向对比，**当前文献完全未涉及自动驾驶、激光雷达点云、3D 目标检测或 KITTI 数据集，因此不存在任何 KITTI 上的 mAP 数值可引用**。按照防幻觉铁律，我不会编造任何数字。\n\n### 核实依据\n- 对\"自动驾驶 / 激光雷达 / 点云 / 3D 目标检测 / KITTI / mAP\"的检索，命中的全部是 SciERC [4]"
+    }
+  ],
+  "checkpoint_id": "49be1a87d91b497d"
+}

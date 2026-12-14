@@ -1,7 +1,10 @@
 # 模型权重与训练产物（请勿提交到 Git）
 models/
 saves/
+runs/
 *.safetensors
+*.gguf
+*.tar.gz
 *.bin
 *.pt
 *.ckpt
@@ -17,6 +20,8 @@ __pycache__/
 .venv/
 venv*/
 results/*.jsonl
+results/*_cases/
+results/stage4_7b_*/
 *.log
 .DS_Store
 Thumbs.db

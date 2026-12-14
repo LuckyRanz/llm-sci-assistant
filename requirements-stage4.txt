@@ -1,0 +1,17 @@
+# Install in the AutoDL CUDA environment. Pin the PyTorch CUDA build for the installed driver.
+torch==2.8.0
+torchvision==0.23.0
+torchaudio==2.8.0
+llamafactory==0.9.4
+transformers==4.55.4
+trl==0.22.2
+datasets==3.6.0
+peft==0.17.1
+accelerate==1.10.1
+unsloth==2025.9.9
+unsloth_zoo==2025.9.14
+xformers==0.0.32.post2
+torchao==0.13.0
+bitsandbytes==0.47.0
+# AgentBench uses the same local TF-IDF/LSA retrieval backend as the reference run.
+scikit-learn==1.7.2

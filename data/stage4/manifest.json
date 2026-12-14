@@ -1,0 +1,42 @@
+{
+  "seed": 42,
+  "sft_rows": {
+    "train": 2480,
+    "val": 740,
+    "test": 1458
+  },
+  "shortened_gap_rows": {
+    "train": 33,
+    "val": 4
+  },
+  "preference_pairs": 1224,
+  "preference_origin": "deterministic training-only corruptions",
+  "rl_prompt_types": {
+    "e2e_graph": 592,
+    "agent_tool_selection": 632
+  },
+  "prompt_ids_sha256": "556b775f4dc6d0f05ffbd02fdb371917078389d9b218bc88f8d16a3010279346",
+  "ordered_rl_data_sha256": "5e55b878ac833b96832b02f86a9241949c60df1ddc29b01c41e2c48bb77ae8b2",
+  "dpo_pairs_sha256": "daaa105ac93d779c9b186bbb878ab34958275f45a54fe3efdfb748aaaf55610c",
+  "heldout_cases": {
+    "agent_arxiv_plan_only": 3,
+    "agent_compare_gap": 8,
+    "agent_coreference": 11,
+    "agent_extract_gold_replay": 194,
+    "agent_library": 3,
+    "agent_search": 3,
+    "agent_writing": 8,
+    "graph_paragraph": 188,
+    "graph_sentence": 551,
+    "marked_relation": 974,
+    "raft_abstain": 50,
+    "raft_cited_qa": 297,
+    "raft_misattribution": 50,
+    "replay_reading_card": 3,
+    "replay_related_work_en": 87,
+    "replay_related_work_zh": 3,
+    "replay_research_gap": 3
+  },
+  "heldout_total": 2436,
+  "heldout_sha256": "fab927a17d75924f692f55280f8c7c6e2599b3f6137073612bfe2a8b8b1da7cd"
+}
